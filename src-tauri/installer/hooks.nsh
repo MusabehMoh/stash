@@ -45,6 +45,16 @@
   System::Call "user32::SetFocus(p${HWND})"
   !if "${__FUNCTION__}" == "PageReinstall"
     Call PaintPage
+    ; Room for all lines of the longer messages in the wider pixel font.
+    Push $0
+    Push $1
+    IntOp $0 $PaintDpi * 450
+    IntOp $0 $0 / 96
+    IntOp $1 $PaintDpi * 76
+    IntOp $1 $1 / 96
+    System::Call "user32::SetWindowPos(p$ReinstallLabel, p0, i0, i0, ir0, ir1, i0x16)"
+    Pop $1
+    Pop $0
   !endif
 !macroend
 

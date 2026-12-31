@@ -101,7 +101,7 @@ pub fn clear_history(app: AppHandle, loot: State<CopyLoot>) -> Answer<usize> {
 pub fn status(loot: State<CopyLoot>) -> Status {
     Status {
         paused: loot.paused.load(Ordering::Relaxed),
-        hotkey_ok: loot.hotkey_ok,
+        hotkey_ok: loot.hotkey_ok.load(Ordering::Relaxed),
         save_failed: loot.save_failed.load(Ordering::Relaxed),
         history_damaged: loot.store().damaged_file().is_some(),
     }

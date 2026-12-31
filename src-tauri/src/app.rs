@@ -6,7 +6,7 @@ use crate::{clipboard, commands, paste};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -17,7 +17,10 @@ use tauri::{
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use windows::core::{w, HSTRING};
-use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR};
+use windows::Win32::UI::WindowsAndMessaging::{
+    MessageBoxW, IDYES, MB_ICONERROR, MB_ICONWARNING, MB_SETFOREGROUND, MB_YESNO,
+    MESSAGEBOX_RESULT, MESSAGEBOX_STYLE,
+};
 
 pub const HIDDEN_ARG: &str = "--hidden";
 const HOTKEY: &str = "ctrl+alt+v";
@@ -29,7 +32,7 @@ pub struct CopyLoot {
     store: Mutex<Store>,
     pub paused: AtomicBool,
     pub save_failed: AtomicBool,
-    pub hotkey_ok: bool,
+    pub hotkey_ok: AtomicBool,
     pause_item: CheckMenuItem<Wry>,
     shape: Mutex<Shape>,
 }
@@ -90,8 +93,7 @@ pub fn run() {
 fn set_up(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     // There is no window yet to show the problem in, and no console in the installed app.
     if let Err(error) = start(app) {
-        let text = HSTRING::from(format!("CopyLoot could not start.\n\n{error}"));
-        unsafe { MessageBoxW(None, &text, w!("CopyLoot"), MB_ICONERROR) };
+        message(format!("CopyLoot could not start.\n\n{error}"), MB_ICONERROR);
         std::process::exit(1);
     }
     Ok(())
@@ -114,7 +116,15 @@ fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
                 // It may have none. Then the window opens in the middle, as it does at first.
                 let _ = std::fs::copy(before.join("window.txt"), &window_file);
             }
-            Store::open_or_bring_over(&history, &before.join("stash.db"))?
+            match Store::open_or_bring_over(&history, &before.join("stash.db")) {
+                Err(error) if !history.exists() => {
+                    if !start_without_old_clips(&error) {
+                        std::process::exit(1);
+                    }
+                    Store::open(&history)?
+                }
+                store => store?,
+            }
         }
         None => Store::open(&history)?,
     };
@@ -127,7 +137,7 @@ fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         store: Mutex::new(store),
         paused: AtomicBool::new(false),
         save_failed: AtomicBool::new(false),
-        hotkey_ok: app.global_shortcut().register(HOTKEY).is_ok(),
+        hotkey_ok: AtomicBool::new(app.global_shortcut().register(HOTKEY).is_ok()),
         pause_item: pause_item.clone(),
         shape: Mutex::new(Shape {
             chosen: Placement::parse(&window_text),
@@ -139,6 +149,7 @@ fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         }),
     });
     add_tray(app, &pause_item)?;
+    wait_for_hotkey(app.handle().clone());
     paste::watch_target();
     let handle = app.handle().clone();
     main_window(app.handle()).on_window_event(move |event| match event {
@@ -173,6 +184,38 @@ fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     Ok(())
+}
+
+fn start_without_old_clips(error: &rusqlite::Error) -> bool {
+    let text = format!(
+        "CopyLoot could not bring over your clips from Stash.\n\n{error}\n\n\
+         Start without them? They stay where they are. Choose No to try again later."
+    );
+    message(text, MB_YESNO | MB_ICONWARNING) == IDYES
+}
+
+/// Shows a message box while CopyLoot starts, and waits for the answer. The box has its own
+/// thread: on this one it would let the hidden window run, which needs what is not there yet.
+fn message(text: String, style: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
+    let show = move || unsafe {
+        MessageBoxW(None, &HSTRING::from(text), w!("CopyLoot"), style | MB_SETFOREGROUND)
+    };
+    std::thread::spawn(show).join().unwrap_or_default()
+}
+
+/// Another program may have the hotkey, such as Stash until it is uninstalled. Takes it over
+/// as soon as it is free.
+fn wait_for_hotkey(app: AppHandle) {
+    std::thread::spawn(move || {
+        let loot = app.state::<CopyLoot>();
+        while !loot.hotkey_ok.load(Ordering::Relaxed) {
+            std::thread::sleep(Duration::from_secs(2));
+            if app.global_shortcut().register(HOTKEY).is_ok() {
+                loot.hotkey_ok.store(true, Ordering::Relaxed);
+                show_status(&app);
+            }
+        }
+    });
 }
 
 fn add_tray(app: &App, pause_item: &CheckMenuItem<Wry>) -> tauri::Result<()> {

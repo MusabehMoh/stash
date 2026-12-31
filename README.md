@@ -87,7 +87,11 @@ CopyLoot stays open on top of other windows until you close it or paste. Right-c
   <img src="docs/images/installer.png" width="504" alt="The first page of the CopyLoot installer, with the treasure chest">
 </p>
 
-**Coming from Stash?** CopyLoot is its new name. It brings your clips over the first time it starts. Then quit and uninstall Stash, so that the two do not share <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>V</kbd>.
+**Coming from Stash?** CopyLoot is its new name. It brings your clips over the first time it starts. Once you see them there:
+
+1. Quit Stash from its tray icon. Until then, <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>V</kbd> still opens Stash.
+2. Uninstall Stash with **Delete the application data** ticked. Otherwise a copy of your old history stays in `%LOCALAPPDATA%\com.stash.clipboard`.
+3. If Stash started with Windows, turn that on again from the tray icon of CopyLoot.
 
 ## Your clips stay with you
 

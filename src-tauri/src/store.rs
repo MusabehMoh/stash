@@ -132,7 +132,8 @@ impl Store {
 
     /// Like `open`, but a history that does not exist yet starts as a copy of `old`, if there
     /// is one. Another program may have `old` open, and `old` itself is not changed. If it is
-    /// damaged, the history starts empty and `damaged_file` says where `old` is.
+    /// damaged, the history starts empty and `damaged_file` says where `old` is. After any
+    /// other error there is no history yet, so the next call tries again.
     pub fn open_or_bring_over(path: &Path, old: &Path) -> Result<Store> {
         if path.exists() || !old.exists() {
             return Store::open(path);
@@ -295,10 +296,17 @@ fn connect(path: &Path) -> Result<Connection> {
 fn copy_history(from: &Path, to: &Path) -> Result<()> {
     let part = to.with_extension("part.db");
     let _ = std::fs::remove_file(&part);
-    let db = Connection::open_with_flags(from, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-    db.execute("VACUUM INTO ?1", [part.to_string_lossy()])?;
-    std::fs::rename(&part, to)
-        .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))
+    let copied = Connection::open_with_flags(from, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .and_then(|db| db.execute("VACUUM INTO ?1", [part.to_string_lossy()]))
+        .and_then(|_| {
+            std::fs::rename(&part, to)
+                .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))
+        });
+    if copied.is_err() {
+        // It may hold clips, and take the last space on the disk.
+        let _ = std::fs::remove_file(&part);
+    }
+    copied
 }
 
 fn is_damage(error: &rusqlite::Error) -> bool {

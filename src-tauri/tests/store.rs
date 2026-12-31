@@ -257,3 +257,21 @@ fn a_half_finished_move_is_started_again() {
     assert_eq!(previews(&new, ""), ["old"]);
     assert!(!dir.path().join("new.part.db").exists());
 }
+
+#[test]
+fn a_copy_that_breaks_off_leaves_no_clips_behind() {
+    let (dir, old) = store();
+    for n in 0..200 {
+        copy(&old, &format!("{n} {}", "long clip ".repeat(400)), n);
+    }
+    drop(old);
+    let path = dir.path().join("stash.db");
+    let mut bytes = std::fs::read(&path).unwrap();
+    let half = bytes.len() / 2;
+    bytes[half..].fill(0xFF);
+    std::fs::write(&path, &bytes).unwrap();
+    let new = dir.path().join("new.db");
+    assert!(Store::open_or_bring_over(&new, &path).is_err());
+    assert!(!dir.path().join("new.part.db").exists());
+    assert!(!new.exists(), "the next start can try again");
+}
