@@ -373,12 +373,12 @@ export interface Toast {
 export function showToast({ text, kind = 'done', undo = false, ms, onEnd }: Toast): void {
   const toast = $('toast');
   clearTimeout(toastTimer);
-  $('toast-text').textContent = text;
   ui.undo.hidden = !undo;
   toast.classList.toggle('problem', kind === 'problem');
   toast.classList.remove('counting');
   void toast.offsetWidth;
   toast.classList.add('shown');
+  $('toast-text').textContent = text; // After it shows, or screen readers miss it.
   if (ms === undefined) return;
   if (undo) {
     toast.style.setProperty('--time', `${ms}ms`);
