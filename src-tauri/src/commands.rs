@@ -6,7 +6,7 @@ use crate::{clipboard, paste};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::Serialize;
 use std::sync::atomic::Ordering;
-use tauri::{AppHandle, Emitter, State, WebviewWindow};
+use tauri::{AppHandle, Emitter, State};
 
 type Answer<T> = Result<T, String>;
 
@@ -54,18 +54,19 @@ pub fn clip_detail(stash: State<Stash>, id: i64) -> Answer<Option<Detail>> {
 
 /// Puts the clip on the clipboard and pastes it into the window the user came from.
 #[tauri::command(async)]
-pub fn paste_clip(window: WebviewWindow, stash: State<Stash>, id: i64) -> Answer<()> {
+pub fn paste_clip(app: AppHandle, stash: State<Stash>, id: i64) -> Answer<()> {
     let content = stash.store().content(id).map_err(explain)?;
     let content = content.ok_or("This clip is no longer in your history.")?;
     clipboard::write(&content)
         .map_err(|_| "Another program is using the clipboard. Try again.".to_string())?;
     stash.store().touch(id, app::now_ms()).map_err(explain)?;
     paste::wait_for_enter_up();
-    let returned = paste::return_to_target();
-    window.hide().map_err(|e| e.to_string())?;
-    if returned {
-        paste::press_paste();
+    if !paste::return_to_target() {
+        // It was closed while Stash stayed open.
+        return Err("Copied. Press Ctrl+V where you want it.".into());
     }
+    app::hide(&app).map_err(|e| e.to_string())?;
+    paste::press_paste();
     Ok(())
 }
 
@@ -112,8 +113,8 @@ pub fn set_paused(app: AppHandle, paused: bool) {
 }
 
 #[tauri::command]
-pub fn hide_window(window: WebviewWindow) -> Answer<()> {
-    window.hide().map_err(|e| e.to_string())
+pub fn hide_window(app: AppHandle) -> Answer<()> {
+    app::hide(&app).map_err(|e| e.to_string())
 }
 
 /// The window has loaded. Shows it, unless Stash started with Windows.

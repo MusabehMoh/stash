@@ -52,8 +52,6 @@ body {
 }
 
 body {
-  display: grid;
-  place-items: center;
   font: var(--text) / 22px 'Departure Mono', monospace;
   color: var(--fog);
   cursor: default;
@@ -117,11 +115,14 @@ h2 {
 /* Window */
 
 .window {
-  position: relative;
-  width: 816px;
-  height: 548px;
+  /* Leaves room for the outline and shadow. Rounded, so that art pixels stay whole at any size. */
+  position: fixed;
+  left: 8px;
+  top: 8px;
+  width: round(down, 100vw - 16px, 4px);
+  height: round(down, 100vh - 24px, 4px);
   display: grid;
-  grid-template-rows: 76px 428px 44px;
+  grid-template-rows: 76px minmax(0, 1fr) 44px;
   background: var(--night);
   /* Four offset shadows make an outline with one art pixel cut from each corner. */
   box-shadow:
@@ -164,7 +165,7 @@ h2 {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 0 16px 0 14px;
+  padding: 0 12px 0 14px;
   background: var(--dusk);
   border-bottom: 2px solid var(--ink);
 }
@@ -290,12 +291,76 @@ h2 {
   opacity: 1;
 }
 
+.close {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+}
+
+.close:hover {
+  background: var(--rust);
+}
+
+.close:active .icon {
+  transform: translateY(2px);
+}
+
+/* Edges to resize by: over the outline, a little wider than it looks. */
+
+.edges i {
+  position: absolute;
+  z-index: 1;
+}
+[data-edge='North'],
+[data-edge='South'] {
+  left: 8px;
+  right: 8px;
+  height: 12px;
+  cursor: ns-resize;
+}
+[data-edge='West'],
+[data-edge='East'] {
+  top: 8px;
+  bottom: 8px;
+  width: 10px;
+  cursor: ew-resize;
+}
+[data-edge='NorthWest'],
+[data-edge='NorthEast'],
+[data-edge='SouthWest'],
+[data-edge='SouthEast'] {
+  width: 18px;
+  height: 18px;
+}
+[data-edge^='North'] {
+  top: -8px;
+}
+[data-edge^='South'] {
+  bottom: -8px;
+}
+[data-edge$='West'] {
+  left: -8px;
+}
+[data-edge$='East'] {
+  right: -8px;
+}
+[data-edge='NorthWest'],
+[data-edge='SouthEast'] {
+  cursor: nwse-resize;
+}
+[data-edge='NorthEast'],
+[data-edge='SouthWest'] {
+  cursor: nesw-resize;
+}
+
 /* List */
 
 .body {
   position: relative;
   display: grid;
-  grid-template-columns: 470px 1fr;
+  grid-template-columns: round(down, 57.6%, 2px) minmax(0, 1fr);
   min-height: 0;
 }
 
@@ -662,6 +727,7 @@ kbd {
   gap: 10px;
   height: 100%;
   margin-left: auto;
+  flex: none;
   text-decoration: underline;
   text-underline-offset: 4px;
   text-decoration-thickness: 2px;
@@ -692,6 +758,20 @@ kbd {
   }
   to {
     transform: scaleX(0);
+  }
+}
+
+#toast-text {
+  line-height: 20px;
+}
+
+/* The window is narrow: the close button already says what Esc does. */
+@media (max-width: 800px) {
+  .window:not(.bare) .hint.always {
+    display: none;
+  }
+  .foot {
+    gap: 14px;
   }
 }
 

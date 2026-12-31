@@ -10,6 +10,10 @@ Clipboard history for Windows 11 in pixel art. Copy as usual, press **Ctrl+Alt+V
 | Ctrl+P | Pin or unpin |
 | Delete | Remove (Undo for 6 seconds, Ctrl+Z) |
 | Esc | Close |
+| Drag the top bar | Move the window |
+| Drag an edge or corner | Resize the window |
+
+The window stays open, on top of other windows, until you close it: Esc, the X button, or Ctrl+Alt+V while you are in it. Pasting closes it too. It opens again with the size and place you gave it.
 
 Right-click the tray icon to pause capture, clear the history, start with Windows, or quit.
 

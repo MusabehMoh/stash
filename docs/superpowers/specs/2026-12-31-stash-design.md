@@ -5,7 +5,8 @@ Windows' own history (Win+V) keeps 25 items, has no real search and forgets unpi
 Stash remembers what was copied, finds it fast and pastes it back without leaving the keyboard.
 
 ## Goals
-- Ctrl+Alt+V opens the window anywhere. Type to filter, arrows to choose, Enter pastes into the previous app. Esc closes.
+- Ctrl+Alt+V opens the window anywhere. Type to filter, arrows to choose, Enter pastes into the previous app. Esc, the X button or the hotkey closes. Clicking another app leaves the window open.
+- The window can be moved by its top bar and resized by its edges, down to 656 × 424. It keeps the size and place the user gave it. Until then it opens in the middle of the screen with the pointer.
 - Saves text and images. History survives restarts. Copying the same thing again moves it to the top.
 - Keeps the latest 1,000 unpinned clips. Pinned clips never expire.
 - Tray menu: Open, Pause capture, Clear history, Start with Windows (off by default), Quit.

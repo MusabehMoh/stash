@@ -1,5 +1,5 @@
 /** Connects keys and clicks to the history, and the history to the screen. */
-import { api, type Status } from './api';
+import { api, type Edge, type Status } from './api';
 import { count } from './format';
 import { actionFor, Picker, type Action, type Clip } from './picker';
 import * as view from './view';
@@ -31,7 +31,7 @@ function load(glide: boolean): void {
       newSearch = false;
       view.showEmpty(clips.length ? null : query);
       view.showClips(clips, picker.index, glide);
-      if (picker.selected) showSelected(picker.selected, before);
+      if (picker.selected) showSelected(picker.selected, before, glide);
     },
     (error) => {
       if (mine === request) report(error);
@@ -57,10 +57,11 @@ async function settled(): Promise<void> {
 
 let detailRequest = 0;
 
-function showSelected(clip: Clip, before: Clip | null): void {
+/** `fade` is off while clips race past, or the card would only ever show the start of its fade. */
+function showSelected(clip: Clip, before: Clip | null, fade: boolean): void {
   const changed = clip.id !== before?.id;
   if (!changed && clip.pinned === before?.pinned && clip.usedAt === before?.usedAt) return;
-  view.showCard(clip, changed);
+  view.showCard(clip, changed && fade);
   const mine = ++detailRequest;
   // Images are large. While the user runs past them with a held key, load none.
   setTimeout(
@@ -78,13 +79,12 @@ function choose(change: () => void, glide = true): void {
   const before = picker.selected;
   change();
   view.select(picker.index, glide && !view.calm());
-  if (picker.selected) showSelected(picker.selected, before);
+  if (picker.selected) showSelected(picker.selected, before, glide);
 }
 
 /* Actions */
 
 let busy = false;
-let pasting = false;
 
 /** Runs one change at a time and shows what went wrong, if anything. */
 async function change(run: (clip: Clip) => Promise<void>): Promise<void> {
@@ -102,18 +102,19 @@ async function change(run: (clip: Clip) => Promise<void>): Promise<void> {
 
 const paste = () =>
   change(async (clip) => {
-    pasting = true;
     const opening = openings;
+    isOpen = false; // If it is opened again meanwhile, it starts afresh.
     view.flashPaste();
     await view.playClose();
     try {
       await api.paste(clip.id);
       if (opening === openings) afterClose();
     } catch (error) {
-      view.undoClose();
+      if (opening === openings) {
+        isOpen = true;
+        view.undoClose();
+      }
       throw error;
-    } finally {
-      pasting = false;
     }
   });
 
@@ -179,11 +180,13 @@ function report(error: unknown): void {
 
 /* Opening and closing */
 
-async function open(): Promise<void> {
+async function open(wasHidden = false): Promise<void> {
+  if (isOpen && !wasHidden) return; // Only brought to the front. Keep the user's search.
   isOpen = true;
   openings++;
   view.fitTextToPixels();
   view.hideToast();
+  trouble = '';
   forgetRemoved();
   ui.search.value = '';
   ui.list.scrollTop = 0;
@@ -195,7 +198,7 @@ async function open(): Promise<void> {
 }
 
 async function close(): Promise<void> {
-  if (!isOpen || pasting) return;
+  if (!isOpen) return;
   isOpen = false;
   const opening = openings;
   await view.playClose();
@@ -217,14 +220,21 @@ async function refreshStatus(): Promise<Status> {
   return status;
 }
 
-/** Stays until the window closes: the user has to do something about it. */
+let trouble = '';
+
+/** Stays until the trouble is over or the window closes: the user has to do something about it. */
 function reportTrouble({ saveFailed, historyDamaged, hotkeyOk }: Status): void {
   const text = saveFailed
     ? 'Stash could not save your last copy. Is the disk full?'
     : historyDamaged
       ? 'Your history file was damaged. Stash kept it and started a new one.'
-      : !hotkeyOk && 'Another program uses Ctrl+Alt+V. Open Stash from its tray icon.';
-  if (text) view.showToast({ text, kind: 'problem' });
+      : hotkeyOk
+        ? ''
+        : 'Another program uses Ctrl+Alt+V. Open Stash from its tray icon.';
+  if (text === trouble) return;
+  if (text) view.showToast({ text, kind: 'problem', undo: removed.length > 0 });
+  else view.hideToast(trouble);
+  trouble = text;
 }
 
 /* Keys and clicks */
@@ -306,7 +316,26 @@ ui.clearSearch.addEventListener('click', () => {
 ui.clearCancel.addEventListener('click', () => ui.clearDialog.close());
 ui.clearConfirm.addEventListener('click', () => void clearHistory());
 
-window.addEventListener('blur', () => void close());
+ui.close.addEventListener('click', () => void close());
+
+/* Moving and resizing. Windows takes over the drag until the button is released. */
+
+ui.head.addEventListener('mousedown', (event) => {
+  if (event.button !== 0 || (event.target as HTMLElement).closest('button, .search')) return;
+  event.preventDefault(); // Keep typing focus in the search box.
+  api.startDrag().catch(report);
+});
+ui.edges.addEventListener('mousedown', (event) => {
+  const edge = (event.target as HTMLElement).dataset.edge as Edge | undefined;
+  if (event.button !== 0 || !edge) return;
+  event.preventDefault();
+  api.startResize(edge).catch(report);
+});
+
+window.addEventListener('resize', view.fitTextToPixels); // Another screen can have other scaling.
+window.addEventListener('focus', view.refreshTimes);
+setInterval(() => isOpen && view.refreshTimes(), 30_000);
+
 document.addEventListener('contextmenu', (event) => event.preventDefault());
 
 /* Start */
@@ -316,7 +345,7 @@ view.drawFixedArt();
 await Promise.all([
   document.fonts.load('16px "Departure Mono"'),
   document.fonts.load('600 16px "Pixelify Sans"'),
-  api.on('opened', () => void open().catch(report)),
+  api.on('opened', (wasHidden) => void open(wasHidden).catch(report)),
   api.on('close', () => void close()),
   api.on('clips-changed', () => {
     if (!isOpen) return;
@@ -326,6 +355,8 @@ await Promise.all([
   api.on('ask-clear', () => {
     if (!ui.clearDialog.open) ui.clearDialog.showModal();
   }),
-  api.on('status-changed', () => void refreshStatus().catch(report)),
+  api.on('status-changed', () => {
+    refreshStatus().then((status) => isOpen && reportTrouble(status), report);
+  }),
 ]);
 await api.ready();

@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import type { Clip } from './picker';
 
 export type Detail =
@@ -15,6 +16,9 @@ export interface Status {
   historyDamaged: boolean;
 }
 
+/** The edge or corner of the window that is being dragged. */
+export type Edge = Parameters<ReturnType<typeof getCurrentWindow>['startResizeDragging']>[0];
+
 export type StashEvent = 'opened' | 'close' | 'clips-changed' | 'ask-clear' | 'status-changed';
 
 const app = {
@@ -29,8 +33,12 @@ const app = {
   status: () => invoke<Status>('status'),
   setPaused: (paused: boolean) => invoke<void>('set_paused', { paused }),
   hide: () => invoke<void>('hide_window'),
+  startDrag: () => getCurrentWindow().startDragging(),
+  startResize: (edge: Edge) => getCurrentWindow().startResizeDragging(edge),
   ready: () => invoke<void>('window_ready'),
-  on: (event: StashEvent, run: () => void) => listen(event, run).then(() => undefined),
+  /** `opened` tells whether the window was hidden before. */
+  on: (event: StashEvent, run: (wasHidden?: boolean) => void) =>
+    listen<boolean>(event, ({ payload }) => run(payload)).then(() => undefined),
 };
 
 export type Api = typeof app;

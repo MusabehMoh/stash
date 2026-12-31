@@ -118,6 +118,15 @@ c......c..
 ..cccc.c..
 .......cc.
 ........cc`,
+  close: `
+cc....cc
+ccc..ccc
+.cccccc.
+..cccc..
+..cccc..
+.cccccc.
+ccc..ccc
+cc....cc`,
   pause: `
 cc..cc
 cc..cc

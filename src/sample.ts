@@ -45,8 +45,8 @@ let all: (Clip & { removed?: boolean })[] = params.has('empty')
       usedAt: Date.now() - minutes * MIN,
     }));
 let status: Status = { paused: params.has('paused'), hotkeyOk: !params.has('nohotkey'), saveFailed: false, historyDamaged: false };
-const listeners = new Map<StashEvent, () => void>();
-const fire = (event: StashEvent) => listeners.get(event)?.();
+const listeners = new Map<StashEvent, (wasHidden?: boolean) => void>();
+const fire = (event: StashEvent, wasHidden?: boolean) => listeners.get(event)?.(wasHidden);
 const find = (id: number) => all.find((clip) => clip.id === id);
 
 export const sample: Api = {
@@ -78,6 +78,8 @@ export const sample: Api = {
     fire('status-changed');
   },
   hide: async () => void setTimeout(() => fire('opened'), 700),
+  startDrag: async () => console.log('move'),
+  startResize: async (edge) => console.log('resize', edge),
   ready: async () => fire('opened'),
   on: async (event, run) => void listeners.set(event, run),
 };

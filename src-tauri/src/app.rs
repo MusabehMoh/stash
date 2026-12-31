@@ -1,5 +1,6 @@
 //! Puts the parts together: tray, hotkey, window and clipboard capture.
 
+use crate::placement::{self, Placed, Placement, Rect, Screen};
 use crate::store::Store;
 use crate::{clipboard, commands, paste};
 use std::path::PathBuf;
@@ -9,7 +10,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{App, AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, Wry};
+use tauri::{
+    App, AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewWindow,
+    WindowEvent, Wry,
+};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use windows::core::{w, HSTRING};
@@ -18,9 +22,6 @@ use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR};
 pub const HIDDEN_ARG: &str = "--hidden";
 const HOTKEY: &str = "ctrl+alt+v";
 const TRAY: &str = "stash";
-/// The window's size in CSS pixels, as in tauri.conf.json.
-const WIDTH: f64 = 848.0;
-const HEIGHT: f64 = 596.0;
 
 pub struct Stash {
     store: Mutex<Store>,
@@ -28,6 +29,22 @@ pub struct Stash {
     pub save_failed: AtomicBool,
     pub hotkey_ok: bool,
     pause_item: CheckMenuItem<Wry>,
+    shape: Mutex<Shape>,
+}
+
+/// The window's size and place.
+struct Shape {
+    /// What the user chose, kept in `file`.
+    chosen: Placement,
+    file: PathBuf,
+    /// What `file` holds.
+    saved: String,
+    /// Where the window was when `chosen` was last brought up to date.
+    placed: Option<Placed>,
+    /// Screen pixels per CSS pixel.
+    zoom: f64,
+    /// Windows' own scaling on the screen the window is on.
+    scale: f64,
 }
 
 impl Stash {
@@ -87,6 +104,8 @@ fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     let store = Store::open(&folder.join("stash.db"))?;
     store.forget_removed()?;
 
+    let window_file = folder.join("window.txt");
+    let window_text = std::fs::read_to_string(&window_file).unwrap_or_default();
     let pause_item =
         CheckMenuItem::with_id(app, "pause", "Pause capture", true, false, None::<&str>)?;
     app.manage(Stash {
@@ -95,9 +114,33 @@ fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         save_failed: AtomicBool::new(false),
         hotkey_ok: app.global_shortcut().register(HOTKEY).is_ok(),
         pause_item: pause_item.clone(),
+        shape: Mutex::new(Shape {
+            chosen: Placement::parse(&window_text),
+            file: window_file,
+            saved: window_text,
+            placed: None,
+            zoom: 1.0,
+            scale: 1.0,
+        }),
     });
     add_tray(app, &pause_item)?;
     paste::watch_target();
+    let handle = app.handle().clone();
+    main_window(app.handle()).on_window_event(move |event| match event {
+        WindowEvent::ScaleFactorChanged { scale_factor, new_inner_size, .. } => {
+            let (handle, scale, size) = (handle.clone(), *scale_factor, *new_inner_size);
+            // Windows sets the new size after this event, so the zoom has to come later.
+            std::thread::spawn(move || follow_scaling(&handle, scale, size));
+        }
+        // The window can stay open until the PC is switched off, so do not wait for it to close.
+        WindowEvent::Focused(false) => remember_shape(&handle),
+        // Alt+F4 closes the window like Esc does. Only Quit ends Stash.
+        WindowEvent::CloseRequested { api, .. } => {
+            api.prevent_close();
+            let _ = handle.emit("close", ());
+        }
+        _ => {}
+    });
 
     let handle = app.handle().clone();
     clipboard::watch(move |content| {
@@ -168,7 +211,10 @@ fn add_tray(app: &App, pause_item: &CheckMenuItem<Wry>) -> tauri::Result<()> {
                 // Show what Windows now has, not what was asked for.
                 let _ = start_item.set_checked(autostart.is_enabled().unwrap_or(false));
             }
-            "quit" => app.exit(0),
+            "quit" => {
+                remember_shape(app);
+                app.exit(0);
+            }
             _ => {}
         })
         .build(app)?;
@@ -201,52 +247,117 @@ fn show_status(app: &AppHandle) {
 fn toggle(app: &AppHandle) {
     let window = main_window(app);
     if window.is_visible().unwrap_or(false) && window.is_focused().unwrap_or(false) {
-        // The window plays its closing animation and then hides itself.
+        // The window plays its closing animation and then asks to be hidden.
         let _ = app.emit("close", ());
     } else {
         open(app);
     }
 }
 
-/// Shows the window in the middle of the screen the pointer is on.
+/// Shows the window, or brings it to the front if it is already open.
 pub fn open(app: &AppHandle) {
     let window = main_window(app);
-    let _ = place(app, &window);
-    let _ = app.emit("opened", ());
+    let was_hidden = !window.is_visible().unwrap_or(false);
+    if was_hidden {
+        let _ = place(app, &window);
+    }
+    let _ = app.emit("opened", was_hidden);
+    let _ = window.unminimize();
     let _ = window.show();
     let _ = window.set_focus();
 }
 
-fn place(app: &AppHandle, window: &WebviewWindow) -> tauri::Result<()> {
-    let pointer = app.cursor_position()?;
-    let monitor = match app.monitor_from_point(pointer.x, pointer.y)? {
-        Some(monitor) => Some(monitor),
-        None => app.primary_monitor()?,
-    };
-    let Some(monitor) = monitor else { return Ok(()) };
-    let (corner, screen) = (*monitor.position(), *monitor.size());
-    let zoom = whole_pixel_zoom(monitor.scale_factor(), screen);
-    let size = PhysicalSize::new((WIDTH * zoom) as u32, (HEIGHT * zoom) as u32);
-    // Move first, so that the window has that screen's scaling when it gets its size.
-    window.set_position(corner)?;
-    window.set_size(size)?;
-    window.set_zoom(zoom / monitor.scale_factor())?;
-    window.set_position(PhysicalPosition::new(
-        corner.x + (screen.width as i32 - size.width as i32) / 2,
-        corner.y + (screen.height as i32 - size.height as i32) / 2,
-    ))
+pub fn hide(app: &AppHandle) -> tauri::Result<()> {
+    remember_shape(app);
+    main_window(app).hide()
 }
 
-/// Art pixels are 2 CSS pixels wide, so they stay sharp at 1x, 1.5x, 2x and so on.
-/// Takes the step nearest to the screen's own scaling that still fits on the screen.
-fn whole_pixel_zoom(scale: f64, screen: PhysicalSize<u32>) -> f64 {
-    let mut zoom = ((scale * 2.0).round() / 2.0).max(1.0);
-    while zoom > 1.0
-        && (WIDTH * zoom > f64::from(screen.width) || HEIGHT * zoom > f64::from(screen.height))
+fn place(app: &AppHandle, window: &WebviewWindow) -> tauri::Result<()> {
+    let pointer = app.cursor_position()?;
+    let screens: Vec<Screen> = window.available_monitors()?.iter().map(screen).collect();
+    let stash = app.state::<Stash>();
+    let placed = {
+        let mut shape = stash.shape.lock().unwrap();
+        shape.placed = shape.chosen.place(&screens, (pointer.x as i32, pointer.y as i32));
+        let Some(placed) = shape.placed else { return Ok(()) };
+        shape.zoom = placed.zoom;
+        placed
+    };
+    let Rect { x, y, width, height } = placed.rect;
+    // Move first, so that the window has that screen's scaling when it gets its size.
+    window.set_position(PhysicalPosition::new(x, y))?;
+    stash.shape.lock().unwrap().scale = window.scale_factor()?;
+    set_zoom(window, placed.zoom)?;
+    window.set_size(PhysicalSize::new(width, height))?;
+    window.set_position(PhysicalPosition::new(x, y))
+}
+
+/// The user dragged the window to a screen with other scaling, and Windows made it `size`.
+/// Leaves that size alone, or the window could jump back and forth between the two screens,
+/// and only keeps art pixels whole.
+fn follow_scaling(app: &AppHandle, scale: f64, size: PhysicalSize<u32>) -> tauri::Result<()> {
+    let window = main_window(app);
+    let Some(monitor) = window.current_monitor()? else { return Ok(()) };
+    let zoom = placement::whole_pixel_zoom(scale, screen(&monitor).work);
     {
-        zoom -= 0.5;
+        let stash = app.state::<Stash>();
+        let mut shape = stash.shape.lock().unwrap();
+        let Some(mut placed) = shape.placed else { return Ok(()) };
+        if shape.scale == scale {
+            return Ok(()); // `place` moved it there and has done all this.
+        }
+        // Keep what the user did to the size before. What Windows did to it is not their choice.
+        let before = |length: u32| (f64::from(length) * shape.scale / scale).round() as u32;
+        let rect = Rect { width: before(size.width), height: before(size.height), ..placed.rect };
+        let before = Placed { rect, zoom: shape.zoom };
+        shape.chosen.learn(placed, before);
+        (placed.rect.width, placed.rect.height) = (size.width, size.height);
+        shape.placed = Some(placed);
+        (shape.scale, shape.zoom) = (scale, zoom);
     }
-    zoom
+    set_zoom(&window, zoom)
+}
+
+fn set_zoom(window: &WebviewWindow, zoom: f64) -> tauri::Result<()> {
+    let (width, height) = placement::MIN;
+    window.set_min_size(Some(PhysicalSize::new(width * zoom, height * zoom)))?;
+    window.set_zoom(zoom / window.scale_factor()?)
+}
+
+/// Keeps the size and place the user gave the window for next time.
+fn remember_shape(app: &AppHandle) {
+    let window = main_window(app);
+    if !window.is_visible().unwrap_or(false) || window.is_minimized().unwrap_or(false) {
+        return;
+    }
+    let (Ok(corner), Ok(size)) = (window.outer_position(), window.inner_size()) else { return };
+    let stash = app.state::<Stash>();
+    let mut shape = stash.shape.lock().unwrap();
+    let Some(placed) = shape.placed else { return };
+    let rect = Rect { x: corner.x, y: corner.y, width: size.width, height: size.height };
+    let now = Placed { rect, zoom: shape.zoom };
+    shape.chosen.learn(placed, now);
+    shape.placed = Some(now);
+    let text = shape.chosen.to_text();
+    if text != shape.saved {
+        // Not worth a message: the window only opens where it did before.
+        let _ = std::fs::write(&shape.file, &text);
+        shape.saved = text;
+    }
+}
+
+fn screen(monitor: &Monitor) -> Screen {
+    let (corner, size, work) = (monitor.position(), monitor.size(), monitor.work_area());
+    Screen {
+        area: Rect { x: corner.x, y: corner.y, width: size.width, height: size.height },
+        work: Rect {
+            x: work.position.x,
+            y: work.position.y,
+            width: work.size.width,
+            height: work.size.height,
+        },
+        scale: monitor.scale_factor(),
+    }
 }
 
 fn main_window(app: &AppHandle) -> WebviewWindow {

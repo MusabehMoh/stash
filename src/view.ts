@@ -17,6 +17,9 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 
 export const ui = {
   window: $('window'),
+  head: $('head'),
+  edges: $('edges'),
+  close: $<HTMLButtonElement>('close'),
   search: $<HTMLInputElement>('search'),
   list: $('list'),
   content: $('content'),
@@ -181,17 +184,20 @@ export function select(index: number, glide: boolean): void {
   selected = index;
   rows.classList.toggle('glide', glide);
   cursor.hidden = index < 0;
-  if (index >= 0) {
-    const top = index * ROW;
-    const { scrollTop, clientHeight } = ui.list;
-    if (top < scrollTop) ui.list.scrollTop = top;
-    else if (top + ROW > scrollTop + clientHeight) ui.list.scrollTop = top + ROW - clientHeight;
-    cursor.style.transform = `translateY(${top}px)`;
-  }
+  if (index >= 0) cursor.style.transform = `translateY(${index * ROW}px)`;
+  scrollToSelected();
   drawRows();
   const id = clips[index]?.id;
   if (id === undefined) ui.search.removeAttribute('aria-activedescendant');
   else ui.search.setAttribute('aria-activedescendant', `clip-${id}`);
+}
+
+function scrollToSelected(): void {
+  if (selected < 0) return;
+  const top = selected * ROW;
+  const { scrollTop, clientHeight } = ui.list;
+  if (top < scrollTop) ui.list.scrollTop = top;
+  else if (top + ROW > scrollTop + clientHeight) ui.list.scrollTop = top + ROW - clientHeight;
 }
 
 /** Only rows in sight are in the page, so 1,000 clips scroll as smoothly as 10. */
@@ -225,6 +231,10 @@ function drawRows(): void {
 }
 
 ui.list.addEventListener('scroll', drawRows, { passive: true });
+new ResizeObserver(() => {
+  scrollToSelected();
+  drawRows();
+}).observe(ui.list);
 
 function makeRow(clip: Clip): HTMLElement {
   const row = document.createElement('div');
@@ -295,13 +305,24 @@ export function showCard(clip: Clip, swap: boolean): void {
   const pinLabel = clip.pinned ? 'Unpin' : 'Pin';
   $('pin-label').textContent = pinLabel;
   $('pin-hint').textContent = pinLabel;
-  const when = ago(clip.usedAt, Date.now());
-  $('card-meta').textContent = when === 'now' ? 'Used just now' : `Used ${when}`;
+  showAge(clip);
   ui.content.scrollTop = 0;
   // The full clip follows in a moment; its beginning is already here.
   if (clip.kind === 'image') showContent('content picture', []);
   else showText(clip, clip.preview);
   if (swap) void play($('card'), 'swap', 120);
+}
+
+function showAge(clip: Clip): void {
+  const when = ago(clip.usedAt, Date.now());
+  $('card-meta').textContent = when === 'now' ? 'Used just now' : `Used ${when}`;
+}
+
+/** The window can stay open for hours, so "5m ago" has to move on. */
+export function refreshTimes(): void {
+  drawRows();
+  const clip = clips[selected];
+  if (clip) showAge(clip);
 }
 
 export function showDetail(clip: Clip, detail: Detail): void {
@@ -392,7 +413,9 @@ export function showToast({ text, kind = 'done', undo = false, ms, onEnd }: Toas
   }, ms);
 }
 
-export function hideToast(): void {
+/** With `only`, leaves any other message alone. */
+export function hideToast(only?: string): void {
+  if (only !== undefined && $('toast-text').textContent !== only) return;
   clearTimeout(toastTimer);
   $('toast').classList.remove('shown');
 }

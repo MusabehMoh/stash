@@ -10,7 +10,7 @@
   </head>
   <body>
     <main class="window closed" id="window">
-      <header class="head">
+      <header class="head" id="head">
         <div class="chest" id="chest" aria-hidden="true"></div>
         <h1 class="brand" translate="no">Stash</h1>
         <label class="search">
@@ -29,6 +29,9 @@
             placeholder="Search your clips…"
           />
         </label>
+        <button class="close" id="close" type="button" aria-label="Close Stash">
+          <span class="icon" data-sprite="close" data-colour="#d5def8"></span>
+        </button>
       </header>
 
       <section class="body">
@@ -88,6 +91,11 @@
           <button class="button destructive" id="clear-confirm" type="button">Clear history</button>
         </div>
       </dialog>
+
+      <div class="edges" id="edges" aria-hidden="true">
+        <i data-edge="North"></i><i data-edge="South"></i><i data-edge="West"></i><i data-edge="East"></i>
+        <i data-edge="NorthWest"></i><i data-edge="NorthEast"></i><i data-edge="SouthWest"></i><i data-edge="SouthEast"></i>
+      </div>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

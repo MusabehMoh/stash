@@ -1,6 +1,6 @@
 [package]
 name = "stash"
-version = "1.0.0"
+version = "1.1.0"
 description = "Pixel-art clipboard history for Windows"
 edition = "2021"
 rust-version = "1.85"

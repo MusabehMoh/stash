@@ -81,7 +81,13 @@ fn read_new_copy() -> Option<Content> {
     for attempt in 0..4 {
         std::thread::sleep(Duration::from_millis(attempt * 40));
         let before = sequence_number();
-        if before == *OWN_CHANGE.lock().unwrap() || is_private(&markers()) {
+        if before == *OWN_CHANGE.lock().unwrap() {
+            return None;
+        }
+        // Another clipboard tool reading at the same moment can cut this one off. Look again:
+        // what stays unreadable is not kept.
+        let Some(markers) = markers() else { continue };
+        if is_private(&markers) {
             return None;
         }
         let content = read();
@@ -136,14 +142,15 @@ fn decode(png: &[u8]) -> Result<ImageData<'static>, String> {
     })
 }
 
-fn markers() -> Markers {
+/// `None` if a mark could not be read.
+fn markers() -> Option<Markers> {
     let history = format(w!("CanIncludeInClipboardHistory"));
-    Markers {
+    let history = if has(history) { Some(read_number(history)?) } else { None };
+    Some(Markers {
         exclude: has(format(w!("ExcludeClipboardContentFromMonitorProcessing"))),
         viewer_ignore: has(format(w!("Clipboard Viewer Ignore"))),
-        // A mark that cannot be read counts as "do not keep".
-        history: has(history).then(|| read_number(history).unwrap_or(0)),
-    }
+        history,
+    })
 }
 
 fn read_number(format: u32) -> Option<u32> {
