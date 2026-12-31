@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE, THROWAWAY. Question: what should the Stash window look like?
+     Three variants on one page, switchable via ?variant=A|B|C and the bar at the bottom. In-memory data only. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stash prototype</title>
+<style>
+@font-face{font-family:Departure;src:url(fonts/departure-mono-latin-400-normal.woff2)}
+@font-face{font-family:Pixelify;font-weight:400;src:url(fonts/pixelify-sans-latin-400-normal.woff2)}
+@font-face{font-family:Pixelify;font-weight:600;src:url(fonts/pixelify-sans-latin-600-normal.woff2)}
+:root{
+  --px:2px; --ink:#14142b; --night:#1f2040; --dusk:#2b2e5a; --ridge:#3d4280; --steel:#7782c4; --fog:#d5def8; --snow:#f4f7ff;
+  --butter:#ffd36b; --amber:#d98b3a; --coral:#ff8577; --mint:#74e3bc;
+  --glide:140ms cubic-bezier(.2,.9,.25,1);
+}
+*{box-sizing:border-box;margin:0}
+html{color-scheme:dark}
+body{font:16px/1.4 Departure,monospace;color:var(--fog);background:#8fa3c7;min-height:100vh;display:grid;place-items:center;padding:24px 24px 88px}
+button,input{font:inherit;color:inherit;background:none;border:0;padding:0}
+img{image-rendering:pixelated;display:block}
+.win{background:var(--night);position:relative;box-shadow:0 calc(var(--px)*-2) 0 var(--ink),0 calc(var(--px)*2) 0 var(--ink),calc(var(--px)*-2) 0 0 var(--ink),calc(var(--px)*2) 0 0 var(--ink),0 calc(var(--px)*6) 0 rgba(20,20,43,.35);animation:open .22s steps(5) both}
+@keyframes open{from{transform:translateY(12px) scale(.96);opacity:0}}
+.brand{font:600 24px/1 Pixelify;color:var(--snow)}
+.head{display:flex;align-items:center;gap:12px;padding:14px 16px;background:var(--dusk);box-shadow:inset 0 calc(var(--px)*-1) 0 var(--ink)}
+.search{flex:1;min-width:0;display:flex;align-items:center;gap:8px;height:40px;padding:0 12px;background:var(--ink);box-shadow:inset 0 var(--px) 0 #0c0c1d}
+.search:focus-within{box-shadow:inset 0 0 0 var(--px) var(--butter)}
+.search input{flex:1;min-width:0;outline:none;color:var(--snow)}
+.search input::placeholder{color:var(--steel)}
+.chest{position:relative;width:48px;height:42px;flex:none}.chest img{position:absolute;bottom:0;left:0}
+.chest .c{animation:hide 0s .24s forwards}.chest .o{opacity:0;animation:show 0s .24s forwards}
+@keyframes hide{to{opacity:0}}@keyframes show{to{opacity:1}}
+.spark{position:absolute;width:4px;height:4px;background:var(--butter);left:22px;top:12px;opacity:0;animation:spark .5s .24s steps(8)}
+@keyframes spark{0%{opacity:1}100%{opacity:0;transform:translate(var(--x),var(--y))}}
+.foot{display:flex;gap:18px;align-items:center;padding:0 16px;height:40px;background:var(--dusk);box-shadow:inset 0 var(--px) 0 var(--ink);color:var(--fog);font-size:14px}
+.foot span{display:flex;gap:7px;align-items:center}.foot .r{margin-left:auto}
+kbd{font:inherit;font-size:13px;line-height:18px;padding:0 6px;color:var(--ink);background:var(--fog);box-shadow:0 var(--px) 0 var(--steel)}
+.pop{animation:pop .2s steps(4) both;animation-delay:calc(var(--i)*18ms + .2s)}
+@keyframes pop{from{transform:translateY(8px);opacity:0}}
+.muted{color:#a5b0e0}
+.clip{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+/* A: inventory grid */
+#A{width:780px}
+#A .main{display:grid;grid-template-columns:452px 1fr;height:388px}
+#A .bag{padding:18px;position:relative}
+#A .grid{display:grid;grid-template-columns:repeat(6,64px);gap:6px;position:relative}
+#A .slot{width:64px;height:64px;background:#191a36;box-shadow:inset var(--px) var(--px) 0 #111126,inset calc(var(--px)*-1) calc(var(--px)*-1) 0 var(--ridge);display:grid;place-items:center;position:relative;cursor:pointer}
+#A .slot:hover{background:#262955}
+#A .slot .p{position:absolute;right:5px;top:5px}
+#A .cur{position:absolute;left:0;top:0;width:64px;height:64px;pointer-events:none;transition:transform var(--glide)}
+.corner{position:absolute;width:14px;height:14px;border:calc(var(--px)*2) solid var(--butter)}
+.corner:nth-child(1){left:-4px;top:-4px;border-right:0;border-bottom:0}.corner:nth-child(2){right:-4px;top:-4px;border-left:0;border-bottom:0}
+.corner:nth-child(3){left:-4px;bottom:-4px;border-right:0;border-top:0}.corner:nth-child(4){right:-4px;bottom:-4px;border-left:0;border-top:0}
+#A .card{background:var(--dusk);box-shadow:inset var(--px) 0 0 var(--ink);padding:18px;display:flex;flex-direction:column;gap:14px;min-width:0}
+#A .card .body{flex:1;background:var(--ink);padding:12px;overflow:hidden;overflow-wrap:anywhere;color:var(--snow);white-space:pre-wrap}
+#A h2{font:600 20px/1.2 Pixelify;color:var(--snow)}
+.btn{height:40px;padding:0 16px;background:var(--butter);color:var(--ink);box-shadow:inset 0 calc(var(--px)*-2) 0 var(--amber);cursor:pointer;transition:transform 60ms}
+.btn:active{transform:translateY(2px)}
+.btn:focus-visible{outline:var(--px) solid var(--snow);outline-offset:var(--px)}
+/* B: list */
+#B{width:600px}
+#B .list{height:404px;padding:8px;position:relative;overflow:hidden}
+#B .row{height:48px;display:flex;align-items:center;gap:14px;padding:0 14px;position:relative;cursor:pointer;z-index:1;transition:color 60ms}
+#B .row .t{flex:1;color:var(--fog)}
+#B .row.on,#B .row.on .muted{color:var(--ink)}#B .row.on .t{color:var(--ink)}
+#B .cur{position:absolute;left:8px;right:8px;top:8px;height:48px;background:var(--butter);box-shadow:inset 0 calc(var(--px)*-2) 0 var(--amber);transition:transform var(--glide)}
+/* C: shelf */
+#C{width:860px}
+#C .main{display:grid;grid-template-columns:300px 1fr;height:430px}
+#C .shelf{padding:10px 0 10px 10px;background:#191a36;overflow:hidden}
+#C .cart{height:46px;margin-bottom:6px;background:var(--ridge);display:flex;align-items:center;gap:10px;padding:0 10px;cursor:pointer;box-shadow:inset 0 var(--px) 0 var(--steel),inset 0 calc(var(--px)*-1) 0 var(--ink);transition:transform var(--glide)}
+#C .cart.on{transform:translateX(-0px);background:var(--snow);color:var(--ink)}
+#C .cart:not(.on){transform:translateX(18px)}
+#C .stage{padding:24px;display:flex;flex-direction:column;gap:16px;min-width:0;box-shadow:inset var(--px) 0 0 var(--ink)}
+#C .screen{flex:1;background:#c7d6a4;color:#23301c;padding:18px;box-shadow:inset 0 0 0 calc(var(--px)*4) var(--ink);white-space:pre-wrap;overflow-wrap:anywhere;overflow:hidden;font-size:18px;position:relative}
+#C .screen>div{animation:open .16s steps(4) both}
+#C .bar{display:flex;gap:12px;align-items:center}
+.sw{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);display:flex;gap:14px;align-items:center;background:#fff;color:#111;padding:8px 14px;font:600 15px system-ui;border-radius:99px;box-shadow:0 4px 18px #0005}
+.sw button{width:32px;height:32px;border-radius:99px;background:#e6e9f2;cursor:pointer}
+@media (prefers-reduced-motion:reduce){*,*::before{animation-duration:0s!important;animation-delay:0s!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main id="root"></main>
+<div class="sw"><button aria-label="Previous look">◀</button><span id="lab"></span><button aria-label="Next look">▶</button></div>
+<script>
+const PAL={k:'#14142b',w:'#f4f7ff',s:'#8b96d6',f:'#c3cdf0',b:'#7fa2ff',d:'#4a62c8',g:'#74e3bc',G:'#2f9c7e',r:'#ff8577',R:'#b8434a',y:'#ffd36b',o:'#d98b3a',O:'#9c5a2c',P:'#8d6be0',n:'#262955'};
+const S={
+text:`.kkkkkkkk...|.kwwwwwwkk..|.kwwwwwwkfk.|.kwssswwkkkk|.kwwwwwwwwwk|.kwsssssswwk|.kwwwwwwwwwk|.kwsssssswwk|.kwwwwwwwwwk|.kwssssswwwk|.kwwwwwwwwwk|.kkkkkkkkkkk`,
+link:`............|......kkkkk.|.....kbbbbbk|.....kbkkkbk|..kkkkkk.kbk|.kbbbbbkkkbk|.kbkkkbkbbbk|.kbk.kkkkkk.|.kbkkkbk....|.kbbbbbk....|..kkkkk.....|............`,
+code:`kkkkkkkkkkkk|kPPPPPPPPPPk|kPyPgPPPPPPk|kkkkkkkkkkkk|knnnnnnnnnnk|kngnnnnnnnnk|knngnnnnnnnk|knnngnnnnnnk|knngnnnnnnnk|kngnngggnnnk|knnnnnnnnnnk|kkkkkkkkkkkk`,
+image:`kkkkkkkkkkkk|kwwwwwwwwwwk|kwbbbbbbbbwk|kwbbbbbyybwk|kwbbbbbyybwk|kwbbgbbbbbwk|kwbgggbbgbwk|kwggggggggwk|kwGGGGGGGGwk|kwwwwwwwwwwk|kwwwwwwwwwwk|kkkkkkkkkkkk`,
+color:`.....kk.....|....kcck....|....kcck....|...kcccck...|..kcccccck..|..kcwcccck..|.kccwccccck.|.kccwccccck.|.kcccwcccck.|..kcccccck..|..kkcccckk..|....kkkk....`,
+pin:`..kkkk..|.krrrrk.|..krrk..|..krrk..|.krrrrk.|kkkkkkkk|...kk...|...kk...`,
+glass:`..ffff....|.f....f...|f......f..|f......f..|f......f..|.f....f...|..ffff.f..|.......ff.|........ff|.........f`,
+chest:`...kkkkkkkkkk...|..kooyooooyook..|.koooyooooyoook.|kooooyooooyooook|kOOOOyOOOOyOOOOk|kkkkkkkkkkkkkkkk|kooooykkkkyooook|kooooykyykyooook|kooooyokkoyooook|kOOOOyOOOOyOOOOk|kOOOOyOOOOyOOOOk|kkkkkkkkkkkkkkkk`,
+open:`...kkkkkkkkkk...|..kooyooooyook..|.koooyooooyoook.|.kOOOyOOOOyOOOk.|.kkkkkkkkkkkkkk.|.knnnnnnnnnnnnk.|.knwynngynnrnnk.|kkkkkkkkkkkkkkkk|kooooykkkkyooook|kooooykyykyooook|kooooyokkoyooook|kOOOOyOOOOyOOOOk|kOOOOyOOOOyOOOOk|kkkkkkkkkkkkkkkk`};
+function spr(n,z,c){const r=S[n].split('|'),w=Math.max(...r.map(x=>x.length)),v=document.createElement('canvas');v.width=w;v.height=r.length;const g=v.getContext('2d');
+ r.forEach((l,y)=>[...l].forEach((ch,x)=>{const col=ch==='c'?c:PAL[ch];if(col){g.fillStyle=col;g.fillRect(x,y,1,1)}}));
+ return `<img alt="" src="${v.toDataURL()}" width="${w*z}" height="${r.length*z}">`}
+const D=[['text','Ship the invoice draft before Friday. Ask Dana to double-check the totals on page 2.','just now',1],['link','https://docs.rs/tauri/latest/tauri/','2 min ago',1],['code','npm run build && npm test','8 min ago'],['color','#FF8577','14 min ago',0,'#FF8577'],['image','Screenshot 1280 × 720','31 min ago'],['text','musa@example.com','1 hr ago'],['code','SELECT id, name\nFROM clips\nWHERE pinned = 1\nORDER BY used_at DESC;','1 hr ago'],['link','https://github.com/rust-lang/rust/releases','2 hr ago'],['text','Meeting moved to 3:30 in the small room','3 hr ago'],['color','#74E3BC','Yesterday',0,'#74E3BC'],['image','Photo 800 × 600','Yesterday'],['code','git rebase --onto main feature','Yesterday'],['text','Order 48213','Yesterday'],['link','https://fonts.google.com','Yesterday'],['text','Thanks, that works for me.','Tuesday'],['code','cargo clippy --fix','Tuesday'],['color','#7FA2FF','Tuesday',0,'#7FA2FF'],['text','Blue notebook, two pens, stamps','Monday']].map(([k,t,w,p,c])=>({k,t,w,p,c}));
+const NAME={text:'Text',link:'Link',code:'Code',image:'Image',color:'Color'};
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+let sel=0;
+const chest=()=>`<div class="chest"><span class="c">${spr('chest',3)}</span><span class="o">${spr('open',3)}</span>${[[-20,-22],[-8,-30],[8,-30],[20,-22],[0,-36]].map(([x,y])=>`<i class="spark" style="--x:${x}px;--y:${y}px"></i>`).join('')}</div>`;
+const head=()=>`<div class="head">${chest()}<span class="brand">Stash</span><label class="search">${spr('glass',2)}<input name="q" autocomplete="off" spellcheck="false" aria-label="Search your clips" placeholder="Search your clips…"></label></div>`;
+const foot=`<div class="foot"><span><kbd>Enter</kbd>Paste</span><span><kbd>Ctrl P</kbd>Pin</span><span><kbd>Del</kbd>Remove</span><span class="r muted">18 clips</span></div>`;
+const V={
+A:{n:'Inventory',cols:6,html:()=>`<section class="win" id="A">${head()}<div class="main"><div class="bag"><div class="grid">${Array.from({length:30},(_,i)=>{const d=D[i];return `<div class="slot" data-i="${i}">${d?`<span class="pop" style="--i:${i}">${spr(d.k,3,d.c)}</span>${d.p?`<span class="p">${spr('pin',2)}</span>`:''}`:''}</div>`}).join('')}<div class="cur"><i class="corner"></i><i class="corner"></i><i class="corner"></i><i class="corner"></i></div></div></div><div class="card" id="card"></div></div>${foot}</section>`,
+ upd(){const d=D[sel];document.querySelector('.cur').style.transform=`translate(${sel%6*70}px,${(sel/6|0)*70}px)`;card.innerHTML=`<div style="display:flex;gap:14px;align-items:center">${spr(d.k,4,d.c)}<div><h2>${NAME[d.k]}</h2><div class="muted">${d.w}</div></div></div><div class="body">${esc(d.t)}</div><button class="btn">Paste</button>`}},
+B:{n:'Quick list',cols:1,html:()=>`<section class="win" id="B">${head()}<div class="list"><div class="cur"></div>${D.slice(0,8).map((d,i)=>`<div class="row pop" style="--i:${i}" data-i="${i}">${spr(d.k,2,d.c)}<span class="t clip">${esc(d.t)}</span>${d.p?spr('pin',2):''}<span class="muted">${d.w}</span></div>`).join('')}</div>${foot}</section>`,
+ upd(){sel=Math.min(sel,7);document.querySelector('.cur').style.transform=`translateY(${sel*48}px)`;document.querySelectorAll('.row').forEach((r,i)=>r.classList.toggle('on',i===sel))}},
+C:{n:'Cartridge shelf',cols:1,html:()=>`<section class="win" id="C">${head()}<div class="main"><div class="shelf">${D.slice(0,8).map((d,i)=>`<div class="cart" data-i="${i}">${spr(d.k,2,d.c)}<span class="clip">${esc(d.t)}</span></div>`).join('')}</div><div class="stage"><div class="screen" id="scr"></div><div class="bar"><button class="btn">Paste</button><span class="muted" id="meta"></span></div></div></div>${foot}</section>`,
+ upd(){sel=Math.min(sel,7);const d=D[sel];document.querySelectorAll('.cart').forEach((r,i)=>r.classList.toggle('on',i===sel));scr.innerHTML=`<div>${esc(d.t)}</div>`;meta.textContent=`${NAME[d.k]}, copied ${d.w}`}}};
+const K=Object.keys(V);let v=new URLSearchParams(location.search).get('variant')||'A';
+function show(x){v=x;sel=0;history.replaceState(0,'','?variant='+x);root.innerHTML=V[x].html();lab.textContent=`${x} (${V[x].n})`;V[x].upd();document.querySelector('input').focus();
+ root.querySelectorAll('[data-i]').forEach(e=>e.onclick=()=>{if(D[+e.dataset.i]){sel=+e.dataset.i;V[v].upd()}})}
+const cyc=n=>show(K[(K.indexOf(v)+n+3)%3]);
+const [pb,nb]=document.querySelectorAll('.sw button');pb.onclick=()=>cyc(-1);nb.onclick=()=>cyc(1);
+addEventListener('keydown',e=>{const c=V[v].cols,m={ArrowDown:c,ArrowUp:-c,...(c>1?{ArrowRight:1,ArrowLeft:-1}:{})}[e.key];if(m){e.preventDefault();sel=Math.max(0,Math.min(D.length-1,sel+m));V[v].upd()}});
+show(v);
+</script>
+</body>
+</html>
