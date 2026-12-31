@@ -1,13 +1,13 @@
 [package]
-name = "stash"
-version = "1.1.0"
+name = "copyloot"
+version = "1.2.0"
 description = "Pixel-art clipboard history for Windows"
 license = "MIT"
 edition = "2021"
 rust-version = "1.85"
 
 [lib]
-name = "stash_lib"
+name = "copyloot_lib"
 crate-type = ["rlib"]
 
 [build-dependencies]

@@ -1,5 +1,5 @@
-use stash_lib::classify::classify;
-use stash_lib::store::Kind;
+use copyloot_lib::classify::classify;
+use copyloot_lib::store::Kind;
 
 #[test]
 fn web_addresses_are_links() {

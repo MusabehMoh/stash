@@ -22,7 +22,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 /// Larger pictures are skipped before the costly step of compressing them.
 const MAX_RAW_IMAGE_BYTES: usize = 256 * 1024 * 1024;
 
-/// The clipboard's sequence number after Stash last wrote to it, so that Stash
+/// The clipboard's sequence number after CopyLoot last wrote to it, so that CopyLoot
 /// does not record its own pastes.
 static OWN_CHANGE: Mutex<u32> = Mutex::new(0);
 
@@ -34,7 +34,7 @@ pub fn watch(on_copy: impl Fn(Content) + Send + 'static) {
             CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 w!("STATIC"),
-                w!("Stash clipboard listener"),
+                w!("CopyLoot clipboard listener"),
                 WINDOW_STYLE(0),
                 0,
                 0,
@@ -48,7 +48,7 @@ pub fn watch(on_copy: impl Fn(Content) + Send + 'static) {
             .and_then(|window| AddClipboardFormatListener(window))
         };
         if let Err(error) = listening {
-            eprintln!("Stash cannot watch the clipboard: {error}");
+            eprintln!("CopyLoot cannot watch the clipboard: {error}");
             return;
         }
         let mut message = MSG::default();

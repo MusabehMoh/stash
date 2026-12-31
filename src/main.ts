@@ -225,12 +225,12 @@ let trouble = '';
 /** Stays until the trouble is over or the window closes: the user has to do something about it. */
 function reportTrouble({ saveFailed, historyDamaged, hotkeyOk }: Status): void {
   const text = saveFailed
-    ? 'Stash could not save your last copy. Is the disk full?'
+    ? 'CopyLoot could not save your last copy. Is the disk full?'
     : historyDamaged
-      ? 'Your history file was damaged. Stash kept it and started a new one.'
+      ? 'Your history file was damaged. CopyLoot kept it and started a new one.'
       : hotkeyOk
         ? ''
-        : 'Another program uses Ctrl+Alt+V. Open Stash from its tray icon.';
+        : 'Another program uses Ctrl+Alt+V. Open CopyLoot from its tray icon.';
   if (text === trouble) return;
   if (text) view.showToast({ text, kind: 'problem', undo: removed.length > 0 });
   else view.hideToast(trouble);

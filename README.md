@@ -1,9 +1,9 @@
 <p align="center">
-  <img src="docs/images/banner.svg" width="100%" alt="Stash: clipboard history for Windows. Copied clips drop into a pixel-art treasure chest.">
+  <img src="docs/images/banner.svg" width="100%" alt="CopyLoot: clipboard history for Windows. Copied clips drop into a pixel-art treasure chest.">
 </p>
 
 <p align="center">
-  <a href="https://github.com/MusabehMoh/stash/releases/latest"><img src="https://img.shields.io/github/v/release/MusabehMoh/stash?style=flat-square&label=release&labelColor=14142b&color=ffd36b" alt="Latest release"></a>
+  <a href="https://github.com/MusabehMoh/copyloot/releases/latest"><img src="https://img.shields.io/github/v/release/MusabehMoh/copyloot?style=flat-square&label=release&labelColor=14142b&color=ffd36b" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-74e3bc?style=flat-square&labelColor=14142b" alt="MIT license"></a>
   <img src="https://img.shields.io/badge/Windows-11-7fa2ff?style=flat-square&labelColor=14142b" alt="Windows 11">
   <img src="https://img.shields.io/badge/Rust-ff8577?style=flat-square&logo=rust&logoColor=ff8577&labelColor=14142b" alt="Built with Rust">
@@ -11,11 +11,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MusabehMoh/stash/stargazers"><img src="https://img.shields.io/github/stars/MusabehMoh/stash?style=flat-square&logo=github&logoColor=f4f7ff&labelColor=14142b&color=ffd36b" alt="GitHub stars"></a>
-  <a href="https://github.com/MusabehMoh/stash/forks"><img src="https://img.shields.io/github/forks/MusabehMoh/stash?style=flat-square&logo=github&logoColor=f4f7ff&labelColor=14142b&color=7fa2ff" alt="GitHub forks"></a>
-  <a href="https://github.com/MusabehMoh/stash/releases"><img src="https://img.shields.io/github/downloads/MusabehMoh/stash/total?style=flat-square&labelColor=14142b&color=74e3bc" alt="Downloads"></a>
-  <a href="https://github.com/MusabehMoh/stash/issues"><img src="https://img.shields.io/github/issues/MusabehMoh/stash?style=flat-square&labelColor=14142b&color=ff8577" alt="Open issues"></a>
-  <a href="https://github.com/MusabehMoh/stash/commits/main"><img src="https://img.shields.io/github/last-commit/MusabehMoh/stash?style=flat-square&labelColor=14142b&color=8b96d6" alt="Last commit"></a>
+  <a href="https://github.com/MusabehMoh/copyloot/stargazers"><img src="https://img.shields.io/github/stars/MusabehMoh/copyloot?style=flat-square&logo=github&logoColor=f4f7ff&labelColor=14142b&color=ffd36b" alt="GitHub stars"></a>
+  <a href="https://github.com/MusabehMoh/copyloot/forks"><img src="https://img.shields.io/github/forks/MusabehMoh/copyloot?style=flat-square&logo=github&logoColor=f4f7ff&labelColor=14142b&color=7fa2ff" alt="GitHub forks"></a>
+  <a href="https://github.com/MusabehMoh/copyloot/releases"><img src="https://img.shields.io/github/downloads/MusabehMoh/copyloot/total?style=flat-square&labelColor=14142b&color=74e3bc" alt="Downloads"></a>
+  <a href="https://github.com/MusabehMoh/copyloot/issues"><img src="https://img.shields.io/github/issues/MusabehMoh/copyloot?style=flat-square&labelColor=14142b&color=ff8577" alt="Open issues"></a>
+  <a href="https://github.com/MusabehMoh/copyloot/commits/main"><img src="https://img.shields.io/github/last-commit/MusabehMoh/copyloot?style=flat-square&labelColor=14142b&color=8b96d6" alt="Last commit"></a>
 </p>
 
 <p align="center">
@@ -24,11 +24,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MusabehMoh/stash/releases/latest"><img src="docs/images/download.svg" width="260" alt="Download for Windows"></a>
+  <a href="https://github.com/MusabehMoh/copyloot/releases/latest"><img src="docs/images/download.svg" width="260" alt="Download for Windows"></a>
 </p>
 
 <p align="center">
-  <img src="docs/images/demo.gif" width="760" alt="A tour of Stash: opening it, choosing, searching, pinning, removing, undoing and pasting clips.">
+  <img src="docs/images/demo.gif" width="760" alt="A tour of CopyLoot: opening it, choosing, searching, pinning, removing, undoing and pasting clips.">
 </p>
 
 ## What it keeps
@@ -58,15 +58,15 @@ It keeps the latest 1,000 clips and every pinned one, also after a restart.
 </table>
 
 <p align="center">
-  <img src="docs/images/window.png" width="760" alt="The Stash window with a list of clips and the chosen one in full"><br>
-  <b>Any size, anywhere.</b> Drag the edges or the top bar. Stash remembers both.
+  <img src="docs/images/window.png" width="760" alt="The CopyLoot window with a list of clips and the chosen one in full"><br>
+  <b>Any size, anywhere.</b> Drag the edges or the top bar. CopyLoot remembers both.
 </p>
 
 ## Keys
 
 | Press | To |
 | --- | --- |
-| <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>V</kbd> | Open Stash, or close it while you are in it |
+| <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>V</kbd> | Open CopyLoot, or close it while you are in it |
 | Any letters | Search |
 | <kbd>↑</kbd> <kbd>↓</kbd> <kbd>PgUp</kbd> <kbd>PgDn</kbd> <kbd>Ctrl</kbd> <kbd>Home</kbd> <kbd>Ctrl</kbd> <kbd>End</kbd> | Choose a clip |
 | <kbd>Enter</kbd> | Paste it |
@@ -75,17 +75,23 @@ It keeps the latest 1,000 clips and every pinned one, also after a restart.
 | <kbd>Ctrl</kbd> <kbd>Z</kbd> | Undo, for 6 seconds |
 | <kbd>Esc</kbd> | Close |
 
-Stash stays open on top of other windows until you close it or paste. Right-click its tray icon to pause capture, clear the history, start with Windows, or quit.
+CopyLoot stays open on top of other windows until you close it or paste. Right-click its tray icon to pause capture, clear the history, start with Windows, or quit.
 
 ## Install
 
-1. Download the installer from the [latest release](https://github.com/MusabehMoh/stash/releases/latest).
+1. Download the installer from the [latest release](https://github.com/MusabehMoh/copyloot/releases/latest).
 2. Run it. It is not signed, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**.
 3. Copy something and press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>V</kbd>.
 
+<p align="center">
+  <img src="docs/images/installer.png" width="504" alt="The first page of the CopyLoot installer, with the treasure chest">
+</p>
+
+**Coming from Stash?** CopyLoot is its new name. It brings your clips over the first time it starts. Then quit and uninstall Stash, so that the two do not share <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>V</kbd>.
+
 ## Your clips stay with you
 
-- The history never leaves your PC. It is in `%LOCALAPPDATA%\com.stash.clipboard`.
+- The history never leaves your PC. It is in `%LOCALAPPDATA%\com.copyloot.clipboard`.
 - Copies that a password manager marks as private are never saved.
 - The history is not encrypted, so anyone who can use your Windows account can read it.
 
@@ -101,13 +107,13 @@ npm test
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
-`npm run dev` alone opens the window in a browser with sample clips. `npm run banner` redraws the art on this page from the app's own sprites.
+`npm run dev` alone opens the window in a browser with sample clips. `npm run banner` and `npm run installer-art` redraw the art on this page and in the installer from the app's own sprites.
 
-Set `STASH_DATA_DIR` to a scratch folder to try things without touching your own history. If linking fails with `LNK1104`, the folder path is too long: set `CARGO_TARGET_DIR` to a short one.
+Set `COPYLOOT_DATA_DIR` to a scratch folder to try things without touching your own history. If linking fails with `LNK1104`, the folder path is too long: set `CARGO_TARGET_DIR` to a short one.
 
 ## Like it?
 
-[Give it a star](https://github.com/MusabehMoh/stash) so others can find it. Found a bug or have an idea? [Open an issue](https://github.com/MusabehMoh/stash/issues).
+[Give it a star](https://github.com/MusabehMoh/copyloot) so others can find it. Found a bug or have an idea? [Open an issue](https://github.com/MusabehMoh/copyloot/issues).
 
 ## License
 

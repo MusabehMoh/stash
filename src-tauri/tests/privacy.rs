@@ -1,4 +1,4 @@
-use stash_lib::privacy::{is_private, Markers};
+use copyloot_lib::privacy::{is_private, Markers};
 
 #[test]
 fn marked_clips_are_private() {

@@ -1,4 +1,4 @@
-/** Every picture in Stash, drawn as rows of palette letters. `.` is empty, `c` takes the colour asked for. */
+/** Every picture in CopyLoot, drawn as rows of palette letters. `.` is empty, `c` takes the colour asked for. */
 
 export const PALETTE: Record<string, string> = {
   k: '#14142b', // ink

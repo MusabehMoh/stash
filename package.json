@@ -1,8 +1,8 @@
 {
-  "name": "stash",
+  "name": "copyloot",
   "private": true,
   "license": "MIT",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,6 +10,7 @@
     "test": "vitest run",
     "icon": "node scripts/make-icon.mjs",
     "banner": "node scripts/make-banner.mjs",
+    "installer-art": "node scripts/make-installer-art.mjs",
     "tauri": "tauri"
   },
   "dependencies": {

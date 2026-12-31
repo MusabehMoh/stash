@@ -79,7 +79,7 @@ pub fn wait_for_enter_up() {
     }
 }
 
-/// Goes back to the remembered window. Call while Stash is still in front:
+/// Goes back to the remembered window. Call while CopyLoot is still in front:
 /// Windows only lets the front program hand over its place.
 pub fn return_to_target() -> bool {
     let target = target();

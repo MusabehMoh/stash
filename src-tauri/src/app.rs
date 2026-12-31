@@ -21,9 +21,11 @@ use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR};
 
 pub const HIDDEN_ARG: &str = "--hidden";
 const HOTKEY: &str = "ctrl+alt+v";
-const TRAY: &str = "stash";
+const TRAY: &str = "copyloot";
+/// The app was called Stash up to version 1.1. This is where it kept its history.
+const NAME_BEFORE_1_2: &str = "com.stash.clipboard";
 
-pub struct Stash {
+pub struct CopyLoot {
     store: Mutex<Store>,
     pub paused: AtomicBool,
     pub save_failed: AtomicBool,
@@ -47,7 +49,7 @@ struct Shape {
     scale: f64,
 }
 
-impl Stash {
+impl CopyLoot {
     pub fn store(&self) -> MutexGuard<'_, Store> {
         self.store.lock().unwrap()
     }
@@ -82,33 +84,46 @@ pub fn run() {
             commands::window_ready,
         ])
         .run(tauri::generate_context!())
-        .expect("Stash could not start");
+        .expect("CopyLoot could not start");
 }
 
 fn set_up(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     // There is no window yet to show the problem in, and no console in the installed app.
     if let Err(error) = start(app) {
-        let text = HSTRING::from(format!("Stash could not start.\n\n{error}"));
-        unsafe { MessageBoxW(None, &text, w!("Stash"), MB_ICONERROR) };
+        let text = HSTRING::from(format!("CopyLoot could not start.\n\n{error}"));
+        unsafe { MessageBoxW(None, &text, w!("CopyLoot"), MB_ICONERROR) };
         std::process::exit(1);
     }
     Ok(())
 }
 
 fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
-    let folder = match std::env::var_os("STASH_DATA_DIR") {
-        Some(folder) => PathBuf::from(folder),
-        None => app.path().app_local_data_dir()?,
+    let (folder, before) = match std::env::var_os("COPYLOOT_DATA_DIR") {
+        Some(folder) => (PathBuf::from(folder), None),
+        None => {
+            let before = app.path().local_data_dir()?.join(NAME_BEFORE_1_2);
+            (app.path().app_local_data_dir()?, Some(before))
+        }
     };
     std::fs::create_dir_all(&folder)?;
-    let store = Store::open(&folder.join("stash.db"))?;
+    let history = folder.join("copyloot.db");
+    let window_file = folder.join("window.txt");
+    let store = match before {
+        Some(before) => {
+            if !history.exists() {
+                // It may have none. Then the window opens in the middle, as it does at first.
+                let _ = std::fs::copy(before.join("window.txt"), &window_file);
+            }
+            Store::open_or_bring_over(&history, &before.join("stash.db"))?
+        }
+        None => Store::open(&history)?,
+    };
     store.forget_removed()?;
 
-    let window_file = folder.join("window.txt");
     let window_text = std::fs::read_to_string(&window_file).unwrap_or_default();
     let pause_item =
         CheckMenuItem::with_id(app, "pause", "Pause capture", true, false, None::<&str>)?;
-    app.manage(Stash {
+    app.manage(CopyLoot {
         store: Mutex::new(store),
         paused: AtomicBool::new(false),
         save_failed: AtomicBool::new(false),
@@ -134,7 +149,7 @@ fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         }
         // The window can stay open until the PC is switched off, so do not wait for it to close.
         WindowEvent::Focused(false) => remember_shape(&handle),
-        // Alt+F4 closes the window like Esc does. Only Quit ends Stash.
+        // Alt+F4 closes the window like Esc does. Only Quit ends CopyLoot.
         WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();
             let _ = handle.emit("close", ());
@@ -144,13 +159,13 @@ fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
 
     let handle = app.handle().clone();
     clipboard::watch(move |content| {
-        let stash = handle.state::<Stash>();
-        if stash.paused.load(Ordering::Relaxed) {
+        let loot = handle.state::<CopyLoot>();
+        if loot.paused.load(Ordering::Relaxed) {
             return;
         }
-        let recorded = stash.store().record(&content, now_ms());
+        let recorded = loot.store().record(&content, now_ms());
         let failed = recorded.is_err();
-        if stash.save_failed.swap(failed, Ordering::Relaxed) != failed {
+        if loot.save_failed.swap(failed, Ordering::Relaxed) != failed {
             show_status(&handle);
         }
         if let Ok(Some(_)) = recorded {
@@ -173,7 +188,7 @@ fn add_tray(app: &App, pause_item: &CheckMenuItem<Wry>) -> tauri::Result<()> {
     let menu = Menu::with_items(
         app,
         &[
-            &MenuItem::with_id(app, "open", "Open Stash", true, Some("Ctrl+Alt+V"))?,
+            &MenuItem::with_id(app, "open", "Open CopyLoot", true, Some("Ctrl+Alt+V"))?,
             &PredefinedMenuItem::separator(app)?,
             pause_item,
             &MenuItem::with_id(app, "clear", "Clear history…", true, None::<&str>)?,
@@ -184,7 +199,7 @@ fn add_tray(app: &App, pause_item: &CheckMenuItem<Wry>) -> tauri::Result<()> {
     )?;
     TrayIconBuilder::with_id(TRAY)
         .icon(Image::from_bytes(include_bytes!("../icons/32x32.png"))?)
-        .tooltip("Stash")
+        .tooltip("CopyLoot")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_tray_icon_event(|tray, event| {
@@ -199,7 +214,7 @@ fn add_tray(app: &App, pause_item: &CheckMenuItem<Wry>) -> tauri::Result<()> {
         })
         .on_menu_event(move |app, event| match event.id().as_ref() {
             "open" => open(app),
-            "pause" => set_paused(app, !app.state::<Stash>().paused.load(Ordering::Relaxed)),
+            "pause" => set_paused(app, !app.state::<CopyLoot>().paused.load(Ordering::Relaxed)),
             "clear" => {
                 open(app);
                 let _ = app.emit("ask-clear", ());
@@ -222,21 +237,21 @@ fn add_tray(app: &App, pause_item: &CheckMenuItem<Wry>) -> tauri::Result<()> {
 }
 
 pub fn set_paused(app: &AppHandle, paused: bool) {
-    let stash = app.state::<Stash>();
-    stash.paused.store(paused, Ordering::Relaxed);
-    let _ = stash.pause_item.set_checked(paused);
+    let loot = app.state::<CopyLoot>();
+    loot.paused.store(paused, Ordering::Relaxed);
+    let _ = loot.pause_item.set_checked(paused);
     show_status(app);
 }
 
-/// Shows on the tray icon and in the window whether Stash is saving copies.
+/// Shows on the tray icon and in the window whether CopyLoot is saving copies.
 fn show_status(app: &AppHandle) {
-    let stash = app.state::<Stash>();
-    let tooltip = if stash.save_failed.load(Ordering::Relaxed) {
-        "Stash (could not save your last copy)"
-    } else if stash.paused.load(Ordering::Relaxed) {
-        "Stash (capture paused)"
+    let loot = app.state::<CopyLoot>();
+    let tooltip = if loot.save_failed.load(Ordering::Relaxed) {
+        "CopyLoot (could not save your last copy)"
+    } else if loot.paused.load(Ordering::Relaxed) {
+        "CopyLoot (capture paused)"
     } else {
-        "Stash"
+        "CopyLoot"
     };
     if let Some(tray) = app.tray_by_id(TRAY) {
         let _ = tray.set_tooltip(Some(tooltip));
@@ -275,9 +290,9 @@ pub fn hide(app: &AppHandle) -> tauri::Result<()> {
 fn place(app: &AppHandle, window: &WebviewWindow) -> tauri::Result<()> {
     let pointer = app.cursor_position()?;
     let screens: Vec<Screen> = window.available_monitors()?.iter().map(screen).collect();
-    let stash = app.state::<Stash>();
+    let loot = app.state::<CopyLoot>();
     let placed = {
-        let mut shape = stash.shape.lock().unwrap();
+        let mut shape = loot.shape.lock().unwrap();
         shape.placed = shape.chosen.place(&screens, (pointer.x as i32, pointer.y as i32));
         let Some(placed) = shape.placed else { return Ok(()) };
         shape.zoom = placed.zoom;
@@ -286,7 +301,7 @@ fn place(app: &AppHandle, window: &WebviewWindow) -> tauri::Result<()> {
     let Rect { x, y, width, height } = placed.rect;
     // Move first, so that the window has that screen's scaling when it gets its size.
     window.set_position(PhysicalPosition::new(x, y))?;
-    stash.shape.lock().unwrap().scale = window.scale_factor()?;
+    loot.shape.lock().unwrap().scale = window.scale_factor()?;
     set_zoom(window, placed.zoom)?;
     window.set_size(PhysicalSize::new(width, height))?;
     window.set_position(PhysicalPosition::new(x, y))
@@ -300,8 +315,8 @@ fn follow_scaling(app: &AppHandle, scale: f64, size: PhysicalSize<u32>) -> tauri
     let Some(monitor) = window.current_monitor()? else { return Ok(()) };
     let zoom = placement::whole_pixel_zoom(scale, screen(&monitor).work);
     {
-        let stash = app.state::<Stash>();
-        let mut shape = stash.shape.lock().unwrap();
+        let loot = app.state::<CopyLoot>();
+        let mut shape = loot.shape.lock().unwrap();
         let Some(mut placed) = shape.placed else { return Ok(()) };
         if shape.scale == scale {
             return Ok(()); // `place` moved it there and has done all this.
@@ -331,8 +346,8 @@ fn remember_shape(app: &AppHandle) {
         return;
     }
     let (Ok(corner), Ok(size)) = (window.outer_position(), window.inner_size()) else { return };
-    let stash = app.state::<Stash>();
-    let mut shape = stash.shape.lock().unwrap();
+    let loot = app.state::<CopyLoot>();
+    let mut shape = loot.shape.lock().unwrap();
     let Some(placed) = shape.placed else { return };
     let rect = Rect { x: corner.x, y: corner.y, width: size.width, height: size.height };
     let now = Placed { rect, zoom: shape.zoom };

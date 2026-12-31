@@ -1,5 +1,5 @@
 #![windows_subsystem = "windows"]
 
 fn main() {
-    stash_lib::app::run();
+    copyloot_lib::app::run();
 }

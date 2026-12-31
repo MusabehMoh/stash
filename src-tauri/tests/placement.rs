@@ -1,4 +1,4 @@
-use stash_lib::placement::{Placed, Placement, Rect, Screen};
+use copyloot_lib::placement::{Placed, Placement, Rect, Screen};
 
 const LEFT: Screen = plain(rect(0, 0, 1920, 1080), 1.0);
 const RIGHT: Screen = plain(rect(1920, 0, 2560, 1440), 1.25);

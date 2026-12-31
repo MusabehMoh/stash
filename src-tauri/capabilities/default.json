@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The window listens for events, and can be moved and resized. Everything else goes through Stash's own commands.",
+  "description": "The window listens for events, and can be moved and resized. Everything else goes through CopyLoot's own commands.",
   "windows": ["main"],
   "permissions": [
     "core:event:default",

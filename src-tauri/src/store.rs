@@ -2,7 +2,7 @@
 //! the size limits and the 1,000-clip limit are handled here.
 
 use crate::classify::classify;
-use rusqlite::{params, Connection, ErrorCode, OptionalExtension};
+use rusqlite::{params, Connection, ErrorCode, OpenFlags, OptionalExtension};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
@@ -127,6 +127,21 @@ impl Store {
                 Ok(Store { db: connect(path)?, damaged_file: Some(kept) })
             }
             db => Ok(Store { db: db?, damaged_file: None }),
+        }
+    }
+
+    /// Like `open`, but a history that does not exist yet starts as a copy of `old`, if there
+    /// is one. Another program may have `old` open, and `old` itself is not changed. If it is
+    /// damaged, the history starts empty and `damaged_file` says where `old` is.
+    pub fn open_or_bring_over(path: &Path, old: &Path) -> Result<Store> {
+        if path.exists() || !old.exists() {
+            return Store::open(path);
+        }
+        match copy_history(old, path) {
+            Err(error) if is_damage(&error) => {
+                Ok(Store { damaged_file: Some(old.to_owned()), ..Store::open(path)? })
+            }
+            copied => copied.and_then(|()| Store::open(path)),
         }
     }
 
@@ -276,11 +291,21 @@ fn connect(path: &Path) -> Result<Connection> {
     Ok(db)
 }
 
+/// Copies a history, with what is still in its log. `to` only appears once it is complete.
+fn copy_history(from: &Path, to: &Path) -> Result<()> {
+    let part = to.with_extension("part.db");
+    let _ = std::fs::remove_file(&part);
+    let db = Connection::open_with_flags(from, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    db.execute("VACUUM INTO ?1", [part.to_string_lossy()])?;
+    std::fs::rename(&part, to)
+        .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))
+}
+
 fn is_damage(error: &rusqlite::Error) -> bool {
     matches!(error.sqlite_error_code(), Some(ErrorCode::NotADatabase | ErrorCode::DatabaseCorrupt))
 }
 
-/// Renames the history file and its log to the first free "stash.damaged-1.db" name.
+/// Renames the history file and its log to the first free "copyloot.damaged-1.db" name.
 fn set_aside(path: &Path) -> std::io::Result<PathBuf> {
     let kept = (1..)
         .map(|n| path.with_extension(format!("damaged-{n}.db")))

@@ -1,6 +1,6 @@
 //! What the window can ask for.
 
-use crate::app::{self, Stash};
+use crate::app::{self, CopyLoot};
 use crate::store::{Clip, Content};
 use crate::{clipboard, paste};
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -32,13 +32,13 @@ pub struct Status {
 }
 
 #[tauri::command(async)]
-pub fn list_clips(stash: State<Stash>, query: &str) -> Answer<Vec<Clip>> {
-    stash.store().list(query).map_err(explain)
+pub fn list_clips(loot: State<CopyLoot>, query: &str) -> Answer<Vec<Clip>> {
+    loot.store().list(query).map_err(explain)
 }
 
 #[tauri::command(async)]
-pub fn clip_detail(stash: State<Stash>, id: i64) -> Answer<Option<Detail>> {
-    let content = stash.store().content(id).map_err(explain)?;
+pub fn clip_detail(loot: State<CopyLoot>, id: i64) -> Answer<Option<Detail>> {
+    let content = loot.store().content(id).map_err(explain)?;
     Ok(content.map(|content| match content {
         Content::Text(text) => Detail::Text {
             total_chars: text.chars().count(),
@@ -54,15 +54,15 @@ pub fn clip_detail(stash: State<Stash>, id: i64) -> Answer<Option<Detail>> {
 
 /// Puts the clip on the clipboard and pastes it into the window the user came from.
 #[tauri::command(async)]
-pub fn paste_clip(app: AppHandle, stash: State<Stash>, id: i64) -> Answer<()> {
-    let content = stash.store().content(id).map_err(explain)?;
+pub fn paste_clip(app: AppHandle, loot: State<CopyLoot>, id: i64) -> Answer<()> {
+    let content = loot.store().content(id).map_err(explain)?;
     let content = content.ok_or("This clip is no longer in your history.")?;
     clipboard::write(&content)
         .map_err(|_| "Another program is using the clipboard. Try again.".to_string())?;
-    stash.store().touch(id, app::now_ms()).map_err(explain)?;
+    loot.store().touch(id, app::now_ms()).map_err(explain)?;
     paste::wait_for_enter_up();
     if !paste::return_to_target() {
-        // It was closed while Stash stayed open.
+        // It was closed while CopyLoot stayed open.
         return Err("Copied. Press Ctrl+V where you want it.".into());
     }
     app::hide(&app).map_err(|e| e.to_string())?;
@@ -71,39 +71,39 @@ pub fn paste_clip(app: AppHandle, stash: State<Stash>, id: i64) -> Answer<()> {
 }
 
 #[tauri::command(async)]
-pub fn set_pinned(stash: State<Stash>, id: i64, pinned: bool) -> Answer<()> {
-    stash.store().set_pinned(id, pinned, app::now_ms()).map_err(explain)
+pub fn set_pinned(loot: State<CopyLoot>, id: i64, pinned: bool) -> Answer<()> {
+    loot.store().set_pinned(id, pinned, app::now_ms()).map_err(explain)
 }
 
 #[tauri::command(async)]
-pub fn remove_clip(stash: State<Stash>, id: i64) -> Answer<()> {
-    stash.store().remove(id).map_err(explain)
+pub fn remove_clip(loot: State<CopyLoot>, id: i64) -> Answer<()> {
+    loot.store().remove(id).map_err(explain)
 }
 
 #[tauri::command(async)]
-pub fn restore_clip(stash: State<Stash>, id: i64) -> Answer<()> {
-    stash.store().restore(id).map_err(explain)
+pub fn restore_clip(loot: State<CopyLoot>, id: i64) -> Answer<()> {
+    loot.store().restore(id).map_err(explain)
 }
 
 #[tauri::command(async)]
-pub fn forget_removed(stash: State<Stash>) -> Answer<()> {
-    stash.store().forget_removed().map_err(explain)
+pub fn forget_removed(loot: State<CopyLoot>) -> Answer<()> {
+    loot.store().forget_removed().map_err(explain)
 }
 
 #[tauri::command(async)]
-pub fn clear_history(app: AppHandle, stash: State<Stash>) -> Answer<usize> {
-    let cleared = stash.store().clear().map_err(explain)?;
+pub fn clear_history(app: AppHandle, loot: State<CopyLoot>) -> Answer<usize> {
+    let cleared = loot.store().clear().map_err(explain)?;
     let _ = app.emit("clips-changed", ());
     Ok(cleared)
 }
 
 #[tauri::command]
-pub fn status(stash: State<Stash>) -> Status {
+pub fn status(loot: State<CopyLoot>) -> Status {
     Status {
-        paused: stash.paused.load(Ordering::Relaxed),
-        hotkey_ok: stash.hotkey_ok,
-        save_failed: stash.save_failed.load(Ordering::Relaxed),
-        history_damaged: stash.store().damaged_file().is_some(),
+        paused: loot.paused.load(Ordering::Relaxed),
+        hotkey_ok: loot.hotkey_ok,
+        save_failed: loot.save_failed.load(Ordering::Relaxed),
+        history_damaged: loot.store().damaged_file().is_some(),
     }
 }
 
@@ -117,7 +117,7 @@ pub fn hide_window(app: AppHandle) -> Answer<()> {
     app::hide(&app).map_err(|e| e.to_string())
 }
 
-/// The window has loaded. Shows it, unless Stash started with Windows.
+/// The window has loaded. Shows it, unless CopyLoot started with Windows.
 #[tauri::command]
 pub fn window_ready(app: AppHandle) {
     if !std::env::args().any(|arg| arg == app::HIDDEN_ARG) {
@@ -126,5 +126,5 @@ pub fn window_ready(app: AppHandle) {
 }
 
 fn explain(error: rusqlite::Error) -> String {
-    format!("Stash had a problem with its history file: {error}")
+    format!("CopyLoot had a problem with its history file: {error}")
 }

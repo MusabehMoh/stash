@@ -1,4 +1,4 @@
-/** Draws Stash and moves things on screen. Decides nothing. */
+/** Draws CopyLoot and moves things on screen. Decides nothing. */
 import type { Detail, Status } from './api';
 import { ago, count } from './format';
 import type { Clip, Kind } from './picker';
@@ -371,7 +371,7 @@ export function showEmpty(query: string | null): void {
   if (query === null) return;
   const searching = query !== '';
   $('empty-icon').replaceChildren(searching ? sprite('glass', 6, PALETTE.s) : sprite('chest', 8));
-  $('empty-title').textContent = searching ? `No clips match “${query}”` : 'Your stash is empty';
+  $('empty-title').textContent = searching ? `No clips match “${query}”` : 'Your chest is empty';
   $('empty-text').textContent = searching
     ? 'Try fewer letters, or clear the search to see everything.'
     : ui.resume.hidden

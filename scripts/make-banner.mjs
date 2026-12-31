@@ -34,7 +34,7 @@ function hills(heights, step, fill) {
   return `<path d="${d}V${GROUND}Z" fill="${fill}"/>`;
 }
 
-const stars = [[4, 3], [14, 2], [22, 2], [31, 3], [47, 2], [53, 8], [58, 3], [88, 4], [84, 1], [9, 9], [50, 12], [89, 11], [44, 10]];
+const stars = [[4, 3], [14, 2], [22, 2], [31, 3], [47, 2], [53, 8], [58, 3], [88, 4], [84, 1], [9, 9], [89, 11]];
 const clips = [
   ['text', 735, 190],
   ['link', 800, 84],
@@ -46,11 +46,11 @@ const sparks = [[-9, -5, 'b'], [-5, -8, 'y'], [5, -8, 'g'], [9, -5, 'r']];
 const key = (x, width, label) =>
   `<rect x="${x}" y="296" width="${width}" height="42" fill="#8b96d6"/><rect x="${x}" y="296" width="${width}" height="36" fill="#d5def8"/><text class="mono" x="${x + width / 2}" y="322" font-size="22" text-anchor="middle" fill="#14142b">${label}</text>`;
 
-const banner = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Stash: clipboard history for Windows. Copied text, links, code, colors and images drop into a pixel-art treasure chest.">
+const banner = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="CopyLoot: clipboard history for Windows. Copied text, links, code, colors and images drop into a pixel-art treasure chest.">
 <style>
 @font-face{font-family:Pixelify;src:url(data:font/woff2;base64,${font('pixelify-sans-latin-600-normal.woff2')})}
 @font-face{font-family:Departure;src:url(data:font/woff2;base64,${font('departure-mono-latin-400-normal.woff2')})}
-.name{font:600 168px Pixelify,monospace}.mono{font-family:Departure,monospace}
+.name{font:600 132px Pixelify,monospace}.mono{font-family:Departure,monospace}
 .bob{animation:bob 3s steps(3) infinite alternate}
 .clip{animation:10s cubic-bezier(.5,0,.6,1) infinite}
 .gulp{animation:gulp 2s steps(1) infinite}
@@ -77,8 +77,8 @@ ${sparks.map(([, , colour], i) => `<rect class="spark" style="animation-name:spa
 ${clips.map(([name, x, y], i) => `<g class="clip" style="animation-name:drop${i};animation-delay:${i * 2}s"><g class="bob" style="animation-delay:${-i * 0.7}s">${draw(rowsOf(name), 7, x, y)}</g></g>`).join('\n')}
 <g class="gulp">${draw(rowsOf('chestOpen').slice(7), P, chest.x, chest.y + 7 * P)}</g>
 </g>
-<text class="name" x="66" y="190" fill="#14142b">Stash</text>
-<text class="name" x="66" y="180" fill="#f4f7ff">Stash</text>
+<text class="name" x="66" y="176" fill="#14142b">CopyLoot</text>
+<text class="name" x="66" y="168" fill="#f4f7ff">CopyLoot</text>
 <text class="mono" x="72" y="252" font-size="33" fill="#d5def8">Clipboard history for Windows</text>
 ${key(72, 80, 'Ctrl')}${key(162, 64, 'Alt')}${key(236, 44, 'V')}<text class="mono" x="298" y="322" font-size="22" fill="#ffd36b">opens it anywhere</text>
 </svg>

@@ -1,4 +1,4 @@
-use stash_lib::store::{Content, Kind, Store};
+use copyloot_lib::store::{Content, Kind, Store};
 use tempfile::TempDir;
 
 fn store() -> (TempDir, Store) {
@@ -200,4 +200,60 @@ fn a_damaged_history_is_set_aside_and_a_new_one_starts() {
     assert_eq!(previews(&store, ""), ["works again"]);
     let kept = store.damaged_file().expect("the damaged file is reported");
     assert_eq!(std::fs::read(kept).unwrap(), damaged);
+}
+
+#[test]
+fn clips_from_the_old_app_are_brought_over_even_while_it_is_open() {
+    let (dir, old) = store();
+    let keep = copy(&old, "pinned", 1);
+    old.set_pinned(keep, true, 1).unwrap();
+    copy(&old, "just copied", 2);
+    let new = Store::open_or_bring_over(&dir.path().join("new.db"), &dir.path().join("stash.db"));
+    let new = new.unwrap();
+    assert_eq!(previews(&new, ""), ["pinned", "just copied"]);
+    assert!(new.list("pinned").unwrap()[0].pinned);
+    copy(&new, "only in the new app", 3);
+    assert_eq!(previews(&old, ""), ["pinned", "just copied"]);
+}
+
+#[test]
+fn old_clips_are_brought_over_only_once() {
+    let (dir, old) = store();
+    copy(&old, "old", 1);
+    let path = dir.path().join("new.db");
+    let open = || Store::open_or_bring_over(&path, &dir.path().join("stash.db")).unwrap();
+    open().clear().unwrap();
+    assert_eq!(previews(&open(), ""), Vec::<String>::new());
+}
+
+#[test]
+fn without_an_old_app_the_history_starts_empty() {
+    let dir = TempDir::new().unwrap();
+    let old = dir.path().join("stash.db");
+    let store = Store::open_or_bring_over(&dir.path().join("new.db"), &old).unwrap();
+    assert_eq!(previews(&store, ""), Vec::<String>::new());
+    assert!(!old.exists());
+}
+
+#[test]
+fn a_damaged_old_history_is_reported_and_left_alone() {
+    let dir = TempDir::new().unwrap();
+    let old = dir.path().join("stash.db");
+    let damaged = b"this is not a database ".repeat(400);
+    std::fs::write(&old, &damaged).unwrap();
+    let store = Store::open_or_bring_over(&dir.path().join("new.db"), &old).unwrap();
+    copy(&store, "works", 1);
+    assert_eq!(store.damaged_file(), Some(old.as_path()));
+    assert_eq!(std::fs::read(&old).unwrap(), damaged);
+}
+
+#[test]
+fn a_half_finished_move_is_started_again() {
+    let (dir, old) = store();
+    copy(&old, "old", 1);
+    std::fs::write(dir.path().join("new.part.db"), "cut off").unwrap();
+    let path = dir.path().join("new.db");
+    let new = Store::open_or_bring_over(&path, &dir.path().join("stash.db")).unwrap();
+    assert_eq!(previews(&new, ""), ["old"]);
+    assert!(!dir.path().join("new.part.db").exists());
 }

@@ -1,5 +1,5 @@
 /** Development only: sample clips for looking at the window in a browser. Not part of the build. */
-import type { Api, Detail, StashEvent, Status } from './api';
+import type { Api, Detail, AppEvent, Status } from './api';
 import type { Clip, Kind } from './picker';
 
 const MIN = 60_000;
@@ -45,8 +45,8 @@ let all: (Clip & { removed?: boolean })[] = params.has('empty')
       usedAt: Date.now() - minutes * MIN,
     }));
 let status: Status = { paused: params.has('paused'), hotkeyOk: !params.has('nohotkey'), saveFailed: false, historyDamaged: false };
-const listeners = new Map<StashEvent, (wasHidden?: boolean) => void>();
-const fire = (event: StashEvent, wasHidden?: boolean) => listeners.get(event)?.(wasHidden);
+const listeners = new Map<AppEvent, (wasHidden?: boolean) => void>();
+const fire = (event: AppEvent, wasHidden?: boolean) => listeners.get(event)?.(wasHidden);
 const find = (id: number) => all.find((clip) => clip.id === id);
 
 export const sample: Api = {
@@ -85,7 +85,7 @@ export const sample: Api = {
 };
 
 Object.assign(window, {
-  stash: {
+  copyloot: {
     api: sample,
     fire,
     copy: (preview: string) => {

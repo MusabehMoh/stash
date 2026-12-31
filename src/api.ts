@@ -19,7 +19,7 @@ export interface Status {
 /** The edge or corner of the window that is being dragged. */
 export type Edge = Parameters<ReturnType<typeof getCurrentWindow>['startResizeDragging']>[0];
 
-export type StashEvent = 'opened' | 'close' | 'clips-changed' | 'ask-clear' | 'status-changed';
+export type AppEvent = 'opened' | 'close' | 'clips-changed' | 'ask-clear' | 'status-changed';
 
 const app = {
   list: (query: string) => invoke<Clip[]>('list_clips', { query }),
@@ -37,7 +37,7 @@ const app = {
   startResize: (edge: Edge) => getCurrentWindow().startResizeDragging(edge),
   ready: () => invoke<void>('window_ready'),
   /** `opened` tells whether the window was hidden before. */
-  on: (event: StashEvent, run: (wasHidden?: boolean) => void) =>
+  on: (event: AppEvent, run: (wasHidden?: boolean) => void) =>
     listen<boolean>(event, ({ payload }) => run(payload)).then(() => undefined),
 };
 
