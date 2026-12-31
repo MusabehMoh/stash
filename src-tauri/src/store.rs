@@ -1,0 +1,258 @@
+//! Clip history. Callers record what was copied and ask for it back; duplicates,
+//! the size limits and the 1,000-clip limit are handled here.
+
+use crate::classify::classify;
+use rusqlite::{params, Connection, OptionalExtension};
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+use std::path::Path;
+
+pub type Result<T> = rusqlite::Result<T>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Text,
+    Link,
+    Code,
+    Color,
+    Image,
+}
+
+impl Kind {
+    fn as_str(self) -> &'static str {
+        match self {
+            Kind::Text => "text",
+            Kind::Link => "link",
+            Kind::Code => "code",
+            Kind::Color => "color",
+            Kind::Image => "image",
+        }
+    }
+
+    fn parse(s: &str) -> Kind {
+        match s {
+            "link" => Kind::Link,
+            "code" => Kind::Code,
+            "color" => Kind::Color,
+            "image" => Kind::Image,
+            _ => Kind::Text,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Content {
+    Text(String),
+    Image {
+        png: Vec<u8>,
+        width: u32,
+        height: u32,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Clip {
+    pub id: i64,
+    pub kind: Kind,
+    /// The start of the text, or a short description of an image.
+    pub preview: String,
+    pub pinned: bool,
+    /// Unix time in milliseconds.
+    pub used_at: i64,
+}
+
+const KEEP_UNPINNED: i64 = 1000;
+const MAX_TEXT_BYTES: usize = 1024 * 1024;
+const MAX_PNG_BYTES: usize = 20 * 1024 * 1024;
+const PREVIEW_CHARS: usize = 300;
+
+const SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS clips (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    hash    BLOB    NOT NULL UNIQUE,
+    kind    TEXT    NOT NULL,
+    preview TEXT    NOT NULL,
+    search  TEXT    NOT NULL,
+    text    TEXT,
+    png     BLOB,
+    width   INTEGER,
+    height  INTEGER,
+    pinned  INTEGER NOT NULL DEFAULT 0,
+    removed INTEGER NOT NULL DEFAULT 0,
+    used_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS clips_by_use ON clips (removed, pinned, used_at);
+";
+
+pub struct Store {
+    db: Connection,
+}
+
+/// What is stored about a clip besides its content.
+struct Row {
+    hash: Vec<u8>,
+    kind: Kind,
+    preview: String,
+    search: String,
+}
+
+impl From<&Content> for Row {
+    fn from(content: &Content) -> Row {
+        let mut hasher = Sha256::new();
+        let (kind, preview, search) = match content {
+            Content::Text(text) => {
+                hasher.update(b"text");
+                hasher.update(text);
+                let preview = text.trim().chars().take(PREVIEW_CHARS).collect();
+                (classify(text), preview, text.to_lowercase())
+            }
+            Content::Image { png, width, height } => {
+                hasher.update(b"image");
+                hasher.update(png);
+                let preview = format!("Image {width} × {height}");
+                let search = preview.to_lowercase();
+                (Kind::Image, preview, search)
+            }
+        };
+        Row { hash: hasher.finalize().to_vec(), kind, preview, search }
+    }
+}
+
+impl Store {
+    pub fn open(path: &Path) -> Result<Store> {
+        let db = Connection::open(path)?;
+        // Overwrite deleted clips on disk: they may have been secrets.
+        db.pragma_update(None, "secure_delete", "ON")?;
+        db.pragma_update_and_check(None, "journal_mode", "WAL", |_| Ok(()))?;
+        db.pragma_update(None, "synchronous", "NORMAL")?;
+        db.execute_batch(SCHEMA)?;
+        Ok(Store { db })
+    }
+
+    /// Saves a clip and returns its id, or `None` if it is blank or too large to keep.
+    pub fn record(&self, content: &Content, now_ms: i64) -> Result<Option<i64>> {
+        let keep = match content {
+            Content::Text(text) => !text.trim().is_empty() && text.len() <= MAX_TEXT_BYTES,
+            Content::Image { png, .. } => png.len() <= MAX_PNG_BYTES,
+        };
+        if !keep {
+            return Ok(None);
+        }
+        let row = Row::from(content);
+        let (text, png, width, height) = match content {
+            Content::Text(text) => (Some(text), None, None, None),
+            Content::Image { png, width, height } => (None, Some(png), Some(width), Some(height)),
+        };
+        let id = self.db.query_row(
+            "INSERT INTO clips (hash, kind, preview, search, used_at, text, png, width, height)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+             ON CONFLICT (hash) DO UPDATE SET
+                 used_at = excluded.used_at,
+                 pinned = CASE WHEN removed THEN 0 ELSE pinned END,
+                 removed = 0
+             RETURNING id",
+            params![
+                row.hash,
+                row.kind.as_str(),
+                row.preview,
+                row.search,
+                now_ms,
+                text,
+                png,
+                width,
+                height
+            ],
+            |r| r.get(0),
+        )?;
+        self.expire()?;
+        Ok(Some(id))
+    }
+
+    /// Clips containing `query` in any letter case: pinned first, then most recent.
+    pub fn list(&self, query: &str) -> Result<Vec<Clip>> {
+        let mut statement = self.db.prepare_cached(
+            "SELECT id, kind, preview, pinned, used_at FROM clips
+             WHERE removed = 0 AND (?1 = '' OR instr(search, ?1) > 0)
+             ORDER BY pinned DESC, used_at DESC, id DESC",
+        )?;
+        let clips = statement.query_map([query.to_lowercase()], |r| {
+            Ok(Clip {
+                id: r.get(0)?,
+                kind: Kind::parse(&r.get::<_, String>(1)?),
+                preview: r.get(2)?,
+                pinned: r.get(3)?,
+                used_at: r.get(4)?,
+            })
+        })?;
+        clips.collect()
+    }
+
+    pub fn content(&self, id: i64) -> Result<Option<Content>> {
+        self.db
+            .query_row(
+                "SELECT text, png, width, height FROM clips WHERE id = ?1",
+                [id],
+                |r| match r.get(0)? {
+                    Some(text) => Ok(Content::Text(text)),
+                    None => {
+                        Ok(Content::Image { png: r.get(1)?, width: r.get(2)?, height: r.get(3)? })
+                    }
+                },
+            )
+            .optional()
+    }
+
+    /// Marks a clip as just used, which moves it to the top.
+    pub fn touch(&self, id: i64, now_ms: i64) -> Result<()> {
+        self.db.execute("UPDATE clips SET used_at = ?2 WHERE id = ?1", params![id, now_ms])?;
+        Ok(())
+    }
+
+    pub fn set_pinned(&self, id: i64, pinned: bool) -> Result<()> {
+        self.db.execute("UPDATE clips SET pinned = ?2 WHERE id = ?1", params![id, pinned])?;
+        self.expire()
+    }
+
+    /// Hides a clip. It can come back with `restore` until `forget_removed`.
+    pub fn remove(&self, id: i64) -> Result<()> {
+        self.db.execute("UPDATE clips SET removed = 1 WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    pub fn restore(&self, id: i64) -> Result<()> {
+        self.db.execute("UPDATE clips SET removed = 0 WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    /// Deletes removed clips for good.
+    pub fn forget_removed(&self) -> Result<()> {
+        self.db.execute("DELETE FROM clips WHERE removed = 1", [])?;
+        self.flush()
+    }
+
+    /// Deletes every unpinned clip for good and returns how many there were.
+    pub fn clear(&self) -> Result<usize> {
+        self.forget_removed()?;
+        let cleared = self.db.execute("DELETE FROM clips WHERE pinned = 0", [])?;
+        self.flush()?;
+        Ok(cleared)
+    }
+
+    /// Empties the write-ahead log, which would otherwise still hold deleted clips.
+    fn flush(&self) -> Result<()> {
+        self.db.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+    }
+
+    /// Drops the oldest unpinned clips over the limit.
+    fn expire(&self) -> Result<()> {
+        self.db.execute(
+            "DELETE FROM clips WHERE id IN (
+                 SELECT id FROM clips WHERE pinned = 0
+                 ORDER BY used_at DESC, id DESC LIMIT -1 OFFSET ?1)",
+            [KEEP_UNPINNED],
+        )?;
+        Ok(())
+    }
+}
