@@ -44,11 +44,7 @@ impl Kind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Content {
     Text(String),
-    Image {
-        png: Vec<u8>,
-        width: u32,
-        height: u32,
-    },
+    Image { png: Vec<u8>, width: u32, height: u32 },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

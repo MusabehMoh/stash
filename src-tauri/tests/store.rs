@@ -160,6 +160,9 @@ fn clips_know_their_kind() {
     copy(&store, "#fff", 2);
     store.record(&Content::Image { png: vec![1], width: 1280, height: 720 }, 3).unwrap();
     let clips = store.list("").unwrap();
-    assert_eq!(clips.iter().map(|c| c.kind).collect::<Vec<_>>(), [Kind::Image, Kind::Color, Kind::Link]);
+    assert_eq!(
+        clips.iter().map(|c| c.kind).collect::<Vec<_>>(),
+        [Kind::Image, Kind::Color, Kind::Link]
+    );
     assert_eq!(clips[0].preview, "Image 1280 × 720");
 }
