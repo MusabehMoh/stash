@@ -2,10 +2,10 @@
 //! the size limits and the 1,000-clip limit are handled here.
 
 use crate::classify::classify;
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection, ErrorCode, OptionalExtension};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub type Result<T> = rusqlite::Result<T>;
 
@@ -84,6 +84,7 @@ CREATE INDEX IF NOT EXISTS clips_by_use ON clips (removed, pinned, used_at);
 
 pub struct Store {
     db: Connection,
+    damaged_file: Option<PathBuf>,
 }
 
 /// What is stored about a clip besides its content.
@@ -117,14 +118,20 @@ impl From<&Content> for Row {
 }
 
 impl Store {
+    /// Opens the history. If the file is damaged, keeps it under another name and
+    /// starts a new one; `damaged_file` then says where the old one is.
     pub fn open(path: &Path) -> Result<Store> {
-        let db = Connection::open(path)?;
-        // Overwrite deleted clips on disk: they may have been secrets.
-        db.pragma_update(None, "secure_delete", "ON")?;
-        db.pragma_update_and_check(None, "journal_mode", "WAL", |_| Ok(()))?;
-        db.pragma_update(None, "synchronous", "NORMAL")?;
-        db.execute_batch(SCHEMA)?;
-        Ok(Store { db })
+        match connect(path) {
+            Err(error) if is_damage(&error) => {
+                let kept = set_aside(path).map_err(|_| error)?;
+                Ok(Store { db: connect(path)?, damaged_file: Some(kept) })
+            }
+            db => Ok(Store { db: db?, damaged_file: None }),
+        }
+    }
+
+    pub fn damaged_file(&self) -> Option<&Path> {
+        self.damaged_file.as_deref()
     }
 
     /// Saves a clip and returns its id, or `None` if it is blank or too large to keep.
@@ -206,8 +213,14 @@ impl Store {
         Ok(())
     }
 
-    pub fn set_pinned(&self, id: i64, pinned: bool) -> Result<()> {
-        self.db.execute("UPDATE clips SET pinned = ?2 WHERE id = ?1", params![id, pinned])?;
+    /// Unpinning counts as using the clip. An old one would otherwise be the first
+    /// to go when the history is full.
+    pub fn set_pinned(&self, id: i64, pinned: bool, now_ms: i64) -> Result<()> {
+        self.db.execute(
+            "UPDATE clips SET pinned = ?2, used_at = CASE WHEN ?2 THEN used_at ELSE ?3 END
+             WHERE id = ?1",
+            params![id, pinned, now_ms],
+        )?;
         self.expire()
     }
 
@@ -245,10 +258,40 @@ impl Store {
     fn expire(&self) -> Result<()> {
         self.db.execute(
             "DELETE FROM clips WHERE id IN (
-                 SELECT id FROM clips WHERE pinned = 0
+                 SELECT id FROM clips WHERE pinned = 0 AND removed = 0
                  ORDER BY used_at DESC, id DESC LIMIT -1 OFFSET ?1)",
             [KEEP_UNPINNED],
         )?;
         Ok(())
     }
+}
+
+fn connect(path: &Path) -> Result<Connection> {
+    let db = Connection::open(path)?;
+    // Overwrite deleted clips on disk: they may have been secrets.
+    db.pragma_update(None, "secure_delete", "ON")?;
+    db.pragma_update_and_check(None, "journal_mode", "WAL", |_| Ok(()))?;
+    db.pragma_update(None, "synchronous", "NORMAL")?;
+    db.execute_batch(SCHEMA)?;
+    Ok(db)
+}
+
+fn is_damage(error: &rusqlite::Error) -> bool {
+    matches!(error.sqlite_error_code(), Some(ErrorCode::NotADatabase | ErrorCode::DatabaseCorrupt))
+}
+
+/// Renames the history file and its log to the first free "stash.damaged-1.db" name.
+fn set_aside(path: &Path) -> std::io::Result<PathBuf> {
+    let kept = (1..)
+        .map(|n| path.with_extension(format!("damaged-{n}.db")))
+        .find(|name| !name.exists())
+        .expect("there is always another number");
+    std::fs::rename(path, &kept)?;
+    for log in ["db-wal", "db-shm"] {
+        let from = path.with_extension(log);
+        if from.exists() {
+            std::fs::rename(from, kept.with_extension(log))?;
+        }
+    }
+    Ok(kept)
 }

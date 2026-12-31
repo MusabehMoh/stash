@@ -72,7 +72,7 @@ fn search_ignores_case_and_matches_symbols_literally() {
 fn pinned_clips_come_first_and_never_expire() {
     let (_dir, store) = store();
     let keep = copy(&store, "keep me", 1);
-    store.set_pinned(keep, true).unwrap();
+    store.set_pinned(keep, true, 0).unwrap();
     for n in 1..=1001 {
         copy(&store, &format!("clip {n}"), 1 + n);
     }
@@ -89,7 +89,7 @@ fn removed_clip_can_be_restored() {
     copy(&store, "a", 1);
     let b = copy(&store, "b", 2);
     copy(&store, "c", 3);
-    store.set_pinned(b, true).unwrap();
+    store.set_pinned(b, true, 0).unwrap();
     let before = store.list("").unwrap();
     store.remove(b).unwrap();
     assert_eq!(previews(&store, ""), ["c", "a"]);
@@ -101,7 +101,7 @@ fn removed_clip_can_be_restored() {
 fn copying_a_removed_clip_again_shows_it_once() {
     let (_dir, store) = store();
     let id = copy(&store, "again", 1);
-    store.set_pinned(id, true).unwrap();
+    store.set_pinned(id, true, 0).unwrap();
     store.remove(id).unwrap();
     copy(&store, "again", 2);
     store.restore(id).unwrap();
@@ -128,7 +128,7 @@ fn clear_keeps_pinned_clips() {
     let pinned = copy(&store, "pinned", 1);
     copy(&store, "b", 2);
     copy(&store, "c", 3);
-    store.set_pinned(pinned, true).unwrap();
+    store.set_pinned(pinned, true, 0).unwrap();
     assert_eq!(store.clear().unwrap(), 2);
     assert_eq!(previews(&store, ""), ["pinned"]);
 }
@@ -165,4 +165,39 @@ fn clips_know_their_kind() {
         [Kind::Image, Kind::Color, Kind::Link]
     );
     assert_eq!(clips[0].preview, "Image 1280 × 720");
+}
+
+#[test]
+fn unpinning_an_old_clip_keeps_it_when_the_history_is_full() {
+    let (_dir, store) = store();
+    let old = copy(&store, "old favourite", 1);
+    store.set_pinned(old, true, 2).unwrap();
+    for i in 0..1000 {
+        copy(&store, &format!("clip {i}"), 10 + i);
+    }
+    store.set_pinned(old, false, 5000).unwrap();
+    copy(&store, "one more", 5001);
+    assert_eq!(previews(&store, "")[..2], ["one more", "old favourite"]);
+}
+
+#[test]
+fn a_removed_clip_does_not_push_out_another() {
+    let (_dir, store) = store();
+    let ids: Vec<i64> = (0..1000).map(|i| copy(&store, &format!("clip {i}"), i)).collect();
+    store.remove(ids[500]).unwrap();
+    copy(&store, "one more", 2000);
+    assert_eq!(previews(&store, "clip 0"), ["clip 0"]);
+}
+
+#[test]
+fn a_damaged_history_is_set_aside_and_a_new_one_starts() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("stash.db");
+    let damaged = b"this is not a database ".repeat(400);
+    std::fs::write(&path, &damaged).unwrap();
+    let store = Store::open(&path).unwrap();
+    copy(&store, "works again", 1);
+    assert_eq!(previews(&store, ""), ["works again"]);
+    let kept = store.damaged_file().expect("the damaged file is reported");
+    assert_eq!(std::fs::read(kept).unwrap(), damaged);
 }

@@ -1,5 +1,5 @@
 /** Connects keys and clicks to the history, and the history to the screen. */
-import { api } from './api';
+import { api, type Status } from './api';
 import { count } from './format';
 import { actionFor, Picker, type Action, type Clip } from './picker';
 import * as view from './view';
@@ -9,6 +9,7 @@ const UNDO_MS = 6000;
 
 const picker = new Picker();
 let isOpen = false;
+let openings = 0;
 let removed: number[] = [];
 
 /* Loading clips */
@@ -61,9 +62,16 @@ function showSelected(clip: Clip, before: Clip | null): void {
   if (!changed && clip.pinned === before?.pinned && clip.usedAt === before?.usedAt) return;
   view.showCard(clip, changed);
   const mine = ++detailRequest;
-  api.detail(clip.id).then((detail) => {
-    if (detail && mine === detailRequest) view.showDetail(clip, detail);
-  }, report);
+  // Images are large. While the user runs past them with a held key, load none.
+  setTimeout(
+    () => {
+      if (mine !== detailRequest) return;
+      api.detail(clip.id).then((detail) => {
+        if (detail && mine === detailRequest) view.showDetail(clip, detail);
+      }, report);
+    },
+    clip.kind === 'image' ? 60 : 0,
+  );
 }
 
 function choose(change: () => void, glide = true): void {
@@ -95,11 +103,12 @@ async function change(run: (clip: Clip) => Promise<void>): Promise<void> {
 const paste = () =>
   change(async (clip) => {
     pasting = true;
-    view.pressPaste();
+    const opening = openings;
+    view.flashPaste();
     await view.playClose();
     try {
       await api.paste(clip.id);
-      afterClose();
+      if (opening === openings) afterClose();
     } catch (error) {
       view.undoClose();
       throw error;
@@ -158,20 +167,29 @@ async function clearHistory(): Promise<void> {
 }
 
 function report(error: unknown): void {
-  view.showToast({ text: String(error), kind: 'problem', ms: 6000 });
+  // Takes the place of an Undo message, so it has to offer Undo as well.
+  view.showToast({
+    text: String(error),
+    kind: 'problem',
+    undo: removed.length > 0,
+    ms: UNDO_MS,
+    onEnd: forgetRemoved,
+  });
 }
 
 /* Opening and closing */
 
 async function open(): Promise<void> {
   isOpen = true;
+  openings++;
   view.fitTextToPixels();
   view.hideToast();
+  forgetRemoved();
   ui.search.value = '';
   ui.list.scrollTop = 0;
-  await refreshStatus();
-  search();
-  await settled();
+  search(); // First, so that Enter waits for it and never pastes an old selection.
+  const [status] = await Promise.all([refreshStatus(), settled()]);
+  reportTrouble(status);
   view.playOpen();
   ui.search.focus();
 }
@@ -179,10 +197,11 @@ async function open(): Promise<void> {
 async function close(): Promise<void> {
   if (!isOpen || pasting) return;
   isOpen = false;
+  const opening = openings;
   await view.playClose();
-  if (isOpen) return; // Opened again while closing.
+  if (opening !== openings) return; // Opened again while closing.
   await api.hide();
-  afterClose();
+  if (opening === openings) afterClose();
 }
 
 function afterClose(): void {
@@ -192,15 +211,20 @@ function afterClose(): void {
   forgetRemoved();
 }
 
-async function refreshStatus(): Promise<void> {
+async function refreshStatus(): Promise<Status> {
   const status = await api.status();
   view.showStatus(status);
-  if (!status.hotkeyOk) {
-    view.showToast({
-      text: 'Another program uses Ctrl+Alt+V. Open Stash from its tray icon.',
-      kind: 'problem',
-    });
-  }
+  return status;
+}
+
+/** Stays until the window closes: the user has to do something about it. */
+function reportTrouble({ saveFailed, historyDamaged, hotkeyOk }: Status): void {
+  const text = saveFailed
+    ? 'Stash could not save your last copy. Is the disk full?'
+    : historyDamaged
+      ? 'Your history file was damaged. Stash kept it and started a new one.'
+      : !hotkeyOk && 'Another program uses Ctrl+Alt+V. Open Stash from its tray icon.';
+  if (text) view.showToast({ text, kind: 'problem' });
 }
 
 /* Keys and clicks */
@@ -264,6 +288,11 @@ ui.list.addEventListener('dblclick', (event) => {
   if ((event.target as HTMLElement).closest('.row')) void paste();
 });
 
+// A clicked button must not keep the focus, or Enter would press it again instead of pasting.
+document.addEventListener('mousedown', (event) => {
+  if ((event.target as HTMLElement).closest('button')) event.preventDefault();
+});
+
 ui.paste.addEventListener('click', () => void paste());
 ui.pin.addEventListener('click', () => void togglePin());
 ui.remove.addEventListener('click', () => void remove());
@@ -297,6 +326,6 @@ await Promise.all([
   api.on('ask-clear', () => {
     if (!ui.clearDialog.open) ui.clearDialog.showModal();
   }),
-  api.on('status-changed', () => void refreshStatus().then(() => load(false), report)),
+  api.on('status-changed', () => void refreshStatus().catch(report)),
 ]);
 await api.ready();

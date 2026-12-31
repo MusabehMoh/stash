@@ -130,19 +130,18 @@ export function playOpen(): void {
 }
 
 export async function playClose(): Promise<void> {
-  openings++;
+  const closing = ++openings;
   ui.window.classList.remove('opening');
-  if (!calm()) await play(ui.window, 'closing', 80);
-  ui.window.classList.add('closed');
+  if (!calm()) await play(ui.window, 'closing', 90);
+  if (closing === openings) ui.window.classList.add('closed'); // Unless it opened again.
 }
 
 export const undoClose = () => ui.window.classList.remove('closed');
 
 export const chestGulps = () => void play($('chest'), 'gulp', 560);
 
-export function pressPaste(): void {
-  void play(ui.paste, 'pressed', 90);
-}
+/** The chosen clip and the Paste button light up while the window closes. */
+export const flashPaste = () => void play(ui.window, 'pasting', 200);
 
 /* List */
 
@@ -338,8 +337,11 @@ function showContent(className: string, children: Node[]): void {
   ui.content.replaceChildren(...children);
 }
 
+let emptyQuery: string | null = null;
+
 /** `query` is what was searched for, or null when there are clips to show. */
 export function showEmpty(query: string | null): void {
+  emptyQuery = query;
   const empty = $('empty');
   empty.hidden = query === null;
   ui.window.classList.toggle('bare', query !== null);
@@ -398,4 +400,5 @@ export function hideToast(): void {
 export function showStatus({ paused }: Status): void {
   ui.resume.hidden = !paused;
   $('count').hidden = paused;
+  showEmpty(emptyQuery); // Its words depend on whether capture is paused.
 }

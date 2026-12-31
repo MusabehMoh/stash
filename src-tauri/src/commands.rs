@@ -25,6 +25,10 @@ pub enum Detail {
 pub struct Status {
     paused: bool,
     hotkey_ok: bool,
+    /// The last copy could not be saved.
+    save_failed: bool,
+    /// The history file was damaged and a new one was started.
+    history_damaged: bool,
 }
 
 #[tauri::command(async)]
@@ -56,6 +60,7 @@ pub fn paste_clip(window: WebviewWindow, stash: State<Stash>, id: i64) -> Answer
     clipboard::write(&content)
         .map_err(|_| "Another program is using the clipboard. Try again.".to_string())?;
     stash.store().touch(id, app::now_ms()).map_err(explain)?;
+    paste::wait_for_enter_up();
     let returned = paste::return_to_target();
     window.hide().map_err(|e| e.to_string())?;
     if returned {
@@ -66,7 +71,7 @@ pub fn paste_clip(window: WebviewWindow, stash: State<Stash>, id: i64) -> Answer
 
 #[tauri::command(async)]
 pub fn set_pinned(stash: State<Stash>, id: i64, pinned: bool) -> Answer<()> {
-    stash.store().set_pinned(id, pinned).map_err(explain)
+    stash.store().set_pinned(id, pinned, app::now_ms()).map_err(explain)
 }
 
 #[tauri::command(async)]
@@ -95,7 +100,9 @@ pub fn clear_history(app: AppHandle, stash: State<Stash>) -> Answer<usize> {
 pub fn status(stash: State<Stash>) -> Status {
     Status {
         paused: stash.paused.load(Ordering::Relaxed),
-        hotkey_ok: stash.hotkey_ok.load(Ordering::Relaxed),
+        hotkey_ok: stash.hotkey_ok,
+        save_failed: stash.save_failed.load(Ordering::Relaxed),
+        history_damaged: stash.store().damaged_file().is_some(),
     }
 }
 
@@ -118,5 +125,5 @@ pub fn window_ready(app: AppHandle) {
 }
 
 fn explain(error: rusqlite::Error) -> String {
-    format!("Stash could not read its history file: {error}")
+    format!("Stash had a problem with its history file: {error}")
 }

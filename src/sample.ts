@@ -31,6 +31,7 @@ const rows: [Kind, string, number, boolean?][] = [
   ['text', 'Meeting moved to 3:30 in the small room', 200],
   ['color', 'hsl(160 66% 67%)', 1500],
 ];
+if (params.has('images')) for (let i = 0; i < 30; i++) rows.push(['image', `Image 640 × ${360 + i}`, 40 + i]);
 const many = Number(params.get('many') ?? 14);
 for (let i = 1; i <= many; i++) rows.push(['text', `Older note number ${i}`, 1500 + i * 700]);
 
@@ -43,7 +44,7 @@ let all: (Clip & { removed?: boolean })[] = params.has('empty')
       pinned: !!pinned,
       usedAt: Date.now() - minutes * MIN,
     }));
-let status: Status = { paused: params.has('paused'), hotkeyOk: !params.has('nohotkey') };
+let status: Status = { paused: params.has('paused'), hotkeyOk: !params.has('nohotkey'), saveFailed: false, historyDamaged: false };
 const listeners = new Map<StashEvent, () => void>();
 const fire = (event: StashEvent) => listeners.get(event)?.();
 const find = (id: number) => all.find((clip) => clip.id === id);
@@ -83,6 +84,7 @@ export const sample: Api = {
 
 Object.assign(window, {
   stash: {
+    api: sample,
     fire,
     copy: (preview: string) => {
       all.push({ id: Date.now(), kind: 'text', preview, pinned: false, usedAt: Date.now() });

@@ -106,7 +106,7 @@ h2 {
   width: 10px;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--ridge);
+  background: #6d77bd;
   border-right: 4px solid transparent;
   background-clip: padding-box;
 }
@@ -504,7 +504,7 @@ h2 {
 }
 
 .button:active,
-.button.pressed {
+.pasting .button.primary {
   transform: translateY(2px);
 }
 
@@ -516,6 +516,10 @@ h2 {
 }
 .button.primary:hover {
   background: #ffe08f;
+}
+.pasting .cursor,
+.pasting .button.primary {
+  background: var(--snow);
 }
 
 .button.danger:hover {

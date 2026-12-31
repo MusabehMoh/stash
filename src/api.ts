@@ -9,6 +9,10 @@ export type Detail =
 export interface Status {
   paused: boolean;
   hotkeyOk: boolean;
+  /** The last copy could not be saved. */
+  saveFailed: boolean;
+  /** The history file was damaged and a new one was started. */
+  historyDamaged: boolean;
 }
 
 export type StashEvent = 'opened' | 'close' | 'clips-changed' | 'ask-clear' | 'status-changed';

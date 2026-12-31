@@ -12,6 +12,8 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{App, AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, Wry};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use windows::core::{w, HSTRING};
+use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR};
 
 pub const HIDDEN_ARG: &str = "--hidden";
 const HOTKEY: &str = "ctrl+alt+v";
@@ -23,7 +25,8 @@ const HEIGHT: f64 = 596.0;
 pub struct Stash {
     store: Mutex<Store>,
     pub paused: AtomicBool,
-    pub hotkey_ok: AtomicBool,
+    pub save_failed: AtomicBool,
+    pub hotkey_ok: bool,
     pause_item: CheckMenuItem<Wry>,
 }
 
@@ -66,6 +69,16 @@ pub fn run() {
 }
 
 fn set_up(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
+    // There is no window yet to show the problem in, and no console in the installed app.
+    if let Err(error) = start(app) {
+        let text = HSTRING::from(format!("Stash could not start.\n\n{error}"));
+        unsafe { MessageBoxW(None, &text, w!("Stash"), MB_ICONERROR) };
+        std::process::exit(1);
+    }
+    Ok(())
+}
+
+fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     let folder = match std::env::var_os("STASH_DATA_DIR") {
         Some(folder) => PathBuf::from(folder),
         None => app.path().app_local_data_dir()?,
@@ -79,10 +92,12 @@ fn set_up(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(Stash {
         store: Mutex::new(store),
         paused: AtomicBool::new(false),
-        hotkey_ok: AtomicBool::new(app.global_shortcut().register(HOTKEY).is_ok()),
+        save_failed: AtomicBool::new(false),
+        hotkey_ok: app.global_shortcut().register(HOTKEY).is_ok(),
         pause_item: pause_item.clone(),
     });
     add_tray(app, &pause_item)?;
+    paste::watch_target();
 
     let handle = app.handle().clone();
     clipboard::watch(move |content| {
@@ -91,12 +106,12 @@ fn set_up(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
             return;
         }
         let recorded = stash.store().record(&content, now_ms());
-        match recorded {
-            Ok(Some(_)) => {
-                let _ = handle.emit("clips-changed", ());
-            }
-            Ok(None) => {}
-            Err(error) => eprintln!("Stash could not save a clip: {error}"),
+        let failed = recorded.is_err();
+        if stash.save_failed.swap(failed, Ordering::Relaxed) != failed {
+            show_status(&handle);
+        }
+        if let Ok(Some(_)) = recorded {
+            let _ = handle.emit("clips-changed", ());
         }
     });
     Ok(())
@@ -164,8 +179,21 @@ pub fn set_paused(app: &AppHandle, paused: bool) {
     let stash = app.state::<Stash>();
     stash.paused.store(paused, Ordering::Relaxed);
     let _ = stash.pause_item.set_checked(paused);
+    show_status(app);
+}
+
+/// Shows on the tray icon and in the window whether Stash is saving copies.
+fn show_status(app: &AppHandle) {
+    let stash = app.state::<Stash>();
+    let tooltip = if stash.save_failed.load(Ordering::Relaxed) {
+        "Stash (could not save your last copy)"
+    } else if stash.paused.load(Ordering::Relaxed) {
+        "Stash (capture paused)"
+    } else {
+        "Stash"
+    };
     if let Some(tray) = app.tray_by_id(TRAY) {
-        let _ = tray.set_tooltip(Some(if paused { "Stash (capture paused)" } else { "Stash" }));
+        let _ = tray.set_tooltip(Some(tooltip));
     }
     let _ = app.emit("status-changed", ());
 }
@@ -182,7 +210,6 @@ fn toggle(app: &AppHandle) {
 
 /// Shows the window in the middle of the screen the pointer is on.
 pub fn open(app: &AppHandle) {
-    paste::remember_target();
     let window = main_window(app);
     let _ = place(app, &window);
     let _ = app.emit("opened", ());
