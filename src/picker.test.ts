@@ -44,7 +44,7 @@ test('a clip arriving above does not change the selection', () => {
   picker.show(clips(3, 2, 1));
   picker.select(2);
   picker.refresh(clips(4, 3, 2, 1));
-  expect(picker.clips[0].id).toBe(4);
+  expect(picker.clips[0]?.id).toBe(4);
   expect(picker.selected?.id).toBe(2);
 });
 

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#1f2040" />
+    <title>Stash</title>
+    <link rel="preload" href="/src/fonts/departure-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main class="window closed" id="window">
+      <header class="head">
+        <div class="chest" id="chest" aria-hidden="true"></div>
+        <h1 class="brand" translate="no">Stash</h1>
+        <label class="search">
+          <span class="icon" data-sprite="glass" data-colour="#8b96d6"></span>
+          <input
+            id="search"
+            name="search"
+            type="text"
+            role="combobox"
+            aria-label="Search your clips"
+            aria-controls="list"
+            aria-expanded="true"
+            aria-autocomplete="list"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Search your clips…"
+          />
+        </label>
+      </header>
+
+      <section class="body" id="body">
+        <div class="list" id="list" role="listbox" aria-label="Clips">
+          <div class="rows" id="rows" role="presentation">
+            <div class="cursor" id="cursor" role="presentation"></div>
+          </div>
+        </div>
+        <article class="card" id="card" aria-label="Selected clip">
+          <div class="card-head">
+            <span class="icon" id="card-icon"></span>
+            <div class="card-title">
+              <h2 id="card-kind"></h2>
+              <p id="card-meta"></p>
+            </div>
+          </div>
+          <div class="content" id="content" tabindex="0" role="region" aria-label="Full clip"></div>
+          <div class="actions">
+            <button class="button primary" id="paste" type="button">Paste</button>
+            <button class="button" id="pin" type="button">
+              <span class="icon" data-sprite="pin" data-colour="#ff8577"></span><span id="pin-label">Pin</span>
+            </button>
+            <button class="button danger" id="remove" type="button" aria-label="Remove clip">
+              <span class="icon" data-sprite="trash" data-colour="#d5def8"></span>
+            </button>
+          </div>
+        </article>
+        <div class="empty" id="empty" hidden>
+          <span class="icon" id="empty-icon"></span>
+          <h2 id="empty-title"></h2>
+          <p id="empty-text"></p>
+          <button class="button" id="clear-search" type="button">Clear search</button>
+        </div>
+      </section>
+
+      <footer class="foot">
+        <span class="hint"><kbd>Enter</kbd>Paste</span>
+        <span class="hint"><kbd>Ctrl&nbsp;P</kbd><span id="pin-hint">Pin</span></span>
+        <span class="hint"><kbd>Del</kbd>Remove</span>
+        <span class="hint always"><kbd>Esc</kbd>Close</span>
+        <span class="count" id="count"></span>
+        <button class="resume" id="resume" type="button" hidden>
+          <span class="icon" data-sprite="pause" data-colour="#ffd36b"></span>Paused. Resume
+        </button>
+        <div class="toast" id="toast" role="status" aria-live="polite">
+          <span id="toast-text"></span>
+          <button class="undo" id="undo" type="button" hidden>Undo<kbd>Ctrl&nbsp;Z</kbd></button>
+          <i class="timer" aria-hidden="true"></i>
+        </div>
+      </footer>
+
+      <dialog class="dialog" id="clear-dialog" aria-labelledby="clear-title">
+        <h2 id="clear-title">Clear your history?</h2>
+        <p>This deletes every clip that isn’t pinned. You can’t undo it.</p>
+        <div class="dialog-actions">
+          <button class="button" id="clear-cancel" type="button">Keep history</button>
+          <button class="button destructive" id="clear-confirm" type="button">Clear history</button>
+        </div>
+      </dialog>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

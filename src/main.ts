@@ -1,0 +1,302 @@
+/** Connects keys and clicks to the history, and the history to the screen. */
+import { api } from './api';
+import { count } from './format';
+import { actionFor, Picker, type Action, type Clip } from './picker';
+import * as view from './view';
+
+const { ui } = view;
+const UNDO_MS = 6000;
+
+const picker = new Picker();
+let isOpen = false;
+let removed: number[] = [];
+
+/* Loading clips */
+
+let request = 0;
+let newSearch = true;
+let loading: Promise<void> = Promise.resolve();
+
+/** Asks for the clips again. Only the latest answer counts. */
+function load(glide: boolean): void {
+  const mine = ++request;
+  const query = ui.search.value;
+  loading = api.list(query).then(
+    (clips) => {
+      if (mine !== request) return;
+      const before = picker.selected;
+      if (newSearch) picker.show(clips);
+      else picker.refresh(clips);
+      newSearch = false;
+      view.showEmpty(clips.length ? null : query);
+      view.showClips(clips, picker.index, glide);
+      if (picker.selected) showSelected(picker.selected, before);
+    },
+    (error) => {
+      if (mine === request) report(error);
+    },
+  );
+}
+
+function search(): void {
+  newSearch = true;
+  load(false);
+}
+
+/** Resolves when no newer search is on its way, so Enter pastes what the user searched for. */
+async function settled(): Promise<void> {
+  let seen;
+  do {
+    seen = loading;
+    await seen;
+  } while (seen !== loading);
+}
+
+/* Selection */
+
+let detailRequest = 0;
+
+function showSelected(clip: Clip, before: Clip | null): void {
+  const changed = clip.id !== before?.id;
+  if (!changed && clip.pinned === before?.pinned && clip.usedAt === before?.usedAt) return;
+  view.showCard(clip, changed);
+  const mine = ++detailRequest;
+  api.detail(clip.id).then((detail) => {
+    if (detail && mine === detailRequest) view.showDetail(clip, detail);
+  }, report);
+}
+
+function choose(change: () => void, glide = true): void {
+  const before = picker.selected;
+  change();
+  view.select(picker.index, glide && !view.calm());
+  if (picker.selected) showSelected(picker.selected, before);
+}
+
+/* Actions */
+
+let busy = false;
+let pasting = false;
+
+/** Runs one change at a time and shows what went wrong, if anything. */
+async function change(run: (clip: Clip) => Promise<void>): Promise<void> {
+  if (busy) return;
+  busy = true;
+  try {
+    await settled();
+    if (picker.selected) await run(picker.selected);
+  } catch (error) {
+    report(error);
+  } finally {
+    busy = false;
+  }
+}
+
+const paste = () =>
+  change(async (clip) => {
+    pasting = true;
+    view.pressPaste();
+    await view.playClose();
+    try {
+      await api.paste(clip.id);
+      afterClose();
+    } catch (error) {
+      view.undoClose();
+      throw error;
+    } finally {
+      pasting = false;
+    }
+  });
+
+const togglePin = () =>
+  change(async (clip) => {
+    await api.setPinned(clip.id, !clip.pinned);
+    load(true);
+  });
+
+const remove = () =>
+  change(async (clip) => {
+    await api.remove(clip.id);
+    removed.push(clip.id);
+    load(true);
+    view.showToast({
+      text: `Removed ${count(removed.length, 'clip')}`,
+      undo: true,
+      ms: UNDO_MS,
+      onEnd: forgetRemoved,
+    });
+  });
+
+async function undo(): Promise<void> {
+  const ids = removed;
+  removed = [];
+  view.hideToast();
+  ui.search.focus();
+  try {
+    await Promise.all(ids.map(api.restore));
+  } catch (error) {
+    report(error);
+  }
+  load(true);
+}
+
+function forgetRemoved(): void {
+  if (!removed.length) return;
+  removed = [];
+  api.forgetRemoved().catch(report);
+}
+
+async function clearHistory(): Promise<void> {
+  ui.clearDialog.close();
+  removed = [];
+  try {
+    const cleared = await api.clearHistory();
+    view.showToast({ text: `Cleared ${count(cleared, 'clip')}`, ms: 2500 });
+  } catch (error) {
+    report(error);
+  }
+}
+
+function report(error: unknown): void {
+  view.showToast({ text: String(error), kind: 'problem', ms: 6000 });
+}
+
+/* Opening and closing */
+
+async function open(): Promise<void> {
+  isOpen = true;
+  view.fitTextToPixels();
+  view.hideToast();
+  ui.search.value = '';
+  ui.list.scrollTop = 0;
+  await refreshStatus();
+  search();
+  await settled();
+  view.playOpen();
+  ui.search.focus();
+}
+
+async function close(): Promise<void> {
+  if (!isOpen || pasting) return;
+  isOpen = false;
+  await view.playClose();
+  if (isOpen) return; // Opened again while closing.
+  await api.hide();
+  afterClose();
+}
+
+function afterClose(): void {
+  isOpen = false;
+  view.hideToast();
+  ui.clearDialog.close();
+  forgetRemoved();
+}
+
+async function refreshStatus(): Promise<void> {
+  const status = await api.status();
+  view.showStatus(status);
+  if (!status.hotkeyOk) {
+    view.showToast({
+      text: 'Another program uses Ctrl+Alt+V. Open Stash from its tray icon.',
+      kind: 'problem',
+    });
+  }
+}
+
+/* Keys and clicks */
+
+function run(action: Action, held: boolean): void {
+  switch (action.type) {
+    case 'move':
+      return choose(() => picker.move(action.by), !held);
+    case 'page':
+      return choose(() => picker.move(action.by * view.pageSize()), !held);
+    case 'jump':
+      return choose(() => picker.jump(action.to));
+    case 'paste':
+      return void paste();
+    case 'pin':
+      return void togglePin();
+    case 'remove':
+      return void remove();
+    case 'undo':
+      return void undo();
+    case 'close':
+      return void close();
+  }
+}
+
+document.addEventListener('keydown', (event) => {
+  if (ui.clearDialog.open) return;
+  const target = event.target as HTMLElement;
+  const onButton = target instanceof HTMLButtonElement;
+  if (onButton && (event.key === 'Enter' || event.key === ' ')) return;
+  // Reading a long clip with the keyboard: arrows and page keys scroll it.
+  if (target === ui.content && /^(Arrow|Page|Home|End)/.test(event.key)) return;
+
+  const { selectionStart, selectionEnd, value } = ui.search;
+  const inSearch = target === ui.search;
+  const action = actionFor({
+    key: event.key,
+    ctrl: event.ctrlKey,
+    alt: event.altKey,
+    composing: event.isComposing,
+    caretAtEnd: !inSearch || (selectionStart === value.length && selectionEnd === value.length),
+    undoOffered: removed.length > 0,
+  });
+  if (action) {
+    event.preventDefault();
+    // Holding a key repeats moving, but never repeats pasting, pinning or removing.
+    if (!event.repeat || action.type === 'move' || action.type === 'page') run(action, event.repeat);
+  } else if (!inSearch && event.key.length === 1 && !event.ctrlKey && !event.altKey && event.key !== ' ') {
+    ui.search.focus(); // Typing anywhere searches.
+  }
+});
+
+ui.search.addEventListener('input', search);
+
+ui.list.addEventListener('mousedown', (event) => {
+  event.preventDefault(); // Keep typing focus in the search box.
+  const row = (event.target as HTMLElement).closest<HTMLElement>('.row');
+  if (row) choose(() => picker.select(Number(row.dataset.id)));
+});
+ui.list.addEventListener('dblclick', (event) => {
+  if ((event.target as HTMLElement).closest('.row')) void paste();
+});
+
+ui.paste.addEventListener('click', () => void paste());
+ui.pin.addEventListener('click', () => void togglePin());
+ui.remove.addEventListener('click', () => void remove());
+ui.undo.addEventListener('click', () => void undo());
+ui.resume.addEventListener('click', () => void api.setPaused(false).catch(report));
+ui.clearSearch.addEventListener('click', () => {
+  ui.search.value = '';
+  ui.search.focus();
+  search();
+});
+ui.clearCancel.addEventListener('click', () => ui.clearDialog.close());
+ui.clearConfirm.addEventListener('click', () => void clearHistory());
+
+window.addEventListener('blur', () => void close());
+document.addEventListener('contextmenu', (event) => event.preventDefault());
+
+/* Start */
+
+view.fitTextToPixels();
+view.drawFixedArt();
+await Promise.all([
+  document.fonts.load('16px "Departure Mono"'),
+  document.fonts.load('600 16px "Pixelify Sans"'),
+  api.on('opened', () => void open().catch(report)),
+  api.on('close', () => void close()),
+  api.on('clips-changed', () => {
+    if (!isOpen) return;
+    load(true);
+    view.chestGulps();
+  }),
+  api.on('ask-clear', () => {
+    if (!ui.clearDialog.open) ui.clearDialog.showModal();
+  }),
+  api.on('status-changed', () => void refreshStatus().then(() => load(false), report)),
+]);
+await api.ready();
