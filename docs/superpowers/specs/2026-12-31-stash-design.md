@@ -35,7 +35,7 @@ Concept: the clipboard as a 16-bit game inventory. The treasure chest is the one
 - Type: Pixelify Sans for the name and headings, Departure Mono for everything read. Both are OFL and bundled, so nothing loads from the web.
 - Every sprite is drawn on a pixel grid and scaled by whole device pixels, so it stays sharp at 125% and 150% display scaling.
 - Motion: on open, the chest opens once and clips pop in. After that, things move only in answer to the user: the selection glides (140 ms), a new clip drops in, removal collapses, paste flashes. Only `transform` and `opacity` animate. Windows' reduced-motion setting turns it off.
-- Layout: chosen from the three prototypes in `prototype/`. **Decision: pending.**
+- Layout: list on the left (prototype B), item card with the full clip on the right (prototype A). Chosen by the user from `prototype/`, because rows can be read while scanning and the card shows the whole clip before pasting.
 
 ## Behaviour details
 - Remove acts at once and offers Undo for 6 seconds. Clear history asks first and keeps pinned clips.
