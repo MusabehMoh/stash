@@ -11,6 +11,14 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/MusabehMoh/stash/stargazers"><img src="https://img.shields.io/github/stars/MusabehMoh/stash?style=flat-square&logo=github&logoColor=f4f7ff&labelColor=14142b&color=ffd36b" alt="GitHub stars"></a>
+  <a href="https://github.com/MusabehMoh/stash/forks"><img src="https://img.shields.io/github/forks/MusabehMoh/stash?style=flat-square&logo=github&logoColor=f4f7ff&labelColor=14142b&color=7fa2ff" alt="GitHub forks"></a>
+  <a href="https://github.com/MusabehMoh/stash/releases"><img src="https://img.shields.io/github/downloads/MusabehMoh/stash/total?style=flat-square&labelColor=14142b&color=74e3bc" alt="Downloads"></a>
+  <a href="https://github.com/MusabehMoh/stash/issues"><img src="https://img.shields.io/github/issues/MusabehMoh/stash?style=flat-square&labelColor=14142b&color=ff8577" alt="Open issues"></a>
+  <a href="https://github.com/MusabehMoh/stash/commits/main"><img src="https://img.shields.io/github/last-commit/MusabehMoh/stash?style=flat-square&labelColor=14142b&color=8b96d6" alt="Last commit"></a>
+</p>
+
+<p align="center">
   Copy as usual. Press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>V</kbd>, pick a clip, press <kbd>Enter</kbd>.<br>
   It is pasted into the app you came from.
 </p>
@@ -96,6 +104,10 @@ cargo test --manifest-path src-tauri/Cargo.toml
 `npm run dev` alone opens the window in a browser with sample clips. `npm run banner` redraws the art on this page from the app's own sprites.
 
 Set `STASH_DATA_DIR` to a scratch folder to try things without touching your own history. If linking fails with `LNK1104`, the folder path is too long: set `CARGO_TARGET_DIR` to a short one.
+
+## Like it?
+
+[Give it a star](https://github.com/MusabehMoh/stash) so others can find it. Found a bug or have an idea? [Open an issue](https://github.com/MusabehMoh/stash/issues).
 
 ## License
 
