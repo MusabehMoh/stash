@@ -93,9 +93,12 @@ CopyLoot stays open on top of other windows until you close it or paste. Right-c
 2. Uninstall Stash with **Delete the application data** ticked. Otherwise a copy of your old history stays in `%LOCALAPPDATA%\com.stash.clipboard`.
 3. If Stash started with Windows, turn that on again from the tray icon of CopyLoot.
 
-## Your clips stay with you
+## Privacy
 
-- The history never leaves your PC. It is in `%LOCALAPPDATA%\com.copyloot.clipboard`.
+CopyLoot saves the text, links, code, colors and images you copy, so you can paste them again.
+
+- The history stays on your PC, in `%LOCALAPPDATA%\com.copyloot.clipboard`. CopyLoot doesn't send it anywhere, and has no accounts, ads or tracking.
+- It keeps your pinned clips and the latest 1,000 others. Remove one with <kbd>Del</kbd>, or right-click the tray icon to clear the history or pause saving. Clearing keeps pinned clips.
 - Copies that a password manager marks as private are never saved.
 - The history is not encrypted, so anyone who can use your Windows account can read it.
 
